@@ -1,0 +1,12 @@
+# Konfigurasi project Sauce Demo untuk OneFlow QA.
+# Kredensial di bawah adalah data demo PUBLIK yang dicantumkan resmi
+# di situs saucedemo.com sendiri — bukan kredensial rahasia.
+project: saucedemo
+description: Web UI Sauce Demo (login, katalog, keranjang, checkout)
+
+variables:
+  SAUCEDEMO_URL: https://www.saucedemo.com/
+  SAUCEDEMO_USER: standard_user
+  SAUCEDEMO_PASSWORD: secret_sauce
+  SAUCEDEMO_BROWSER: chromium
+  SAUCEDEMO_BROWSER_TIMEOUT: 15s

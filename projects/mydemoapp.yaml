@@ -1,0 +1,48 @@
+# Konfigurasi project My Demo App Android untuk OneFlow QA (UI saja).
+project: mydemoapp
+description: Sauce Labs My Demo App Android 2.3.0 (UI only, Appium 3)
+
+variables:
+  # Path APK relatif terhadap root repo (diunduh dari GitHub releases)
+  MYDEMOAPP_APK_REL: examples/apk/my-demo-app-android-2.3.0.apk
+  MYDEMOAPP_PACKAGE: com.saucelabs.mydemoapp.android
+  MYDEMOAPP_AVD: OneFlow_API_34
+  MYDEMOAPP_APPIUM_SERVER: http://127.0.0.1:4723
+  MYDEMOAPP_PLATFORM: Android
+  MYDEMOAPP_AUTOMATION: UiAutomator2
+  MYDEMOAPP_TIMEOUT: 20s
+  # Kredensial demo PUBLIK bawaan aplikasi (tertulis di layar login-nya)
+  MYDEMOAPP_USER: bob@example.com
+  MYDEMOAPP_PASSWORD: 10203040
+
+  # Selector (resource-id pendek; suite menambahkan prefix package).
+  # Sumber: layout XML di repo saucelabs/my-demo-app-android v2.3.0.
+  MYDEMOAPP_SEL_MENU: menuIV
+  MYDEMOAPP_SEL_MENU_LOGIN_TEXT: Log In
+  MYDEMOAPP_SEL_LOGIN_TITLE: loginTV
+  MYDEMOAPP_SEL_USERNAME_SHORTCUT: username1TV
+  MYDEMOAPP_SEL_USERNAME: nameET
+  MYDEMOAPP_SEL_PASSWORD: passwordET
+  MYDEMOAPP_SEL_LOGIN_BUTTON: loginBtn
+  MYDEMOAPP_SEL_CATALOG_TITLE: productTV
+  MYDEMOAPP_SEL_CART_MENU: cartRL
+  MYDEMOAPP_SEL_CART_COUNT: cartTV
+  MYDEMOAPP_SEL_COLOR_LIST: colorRV
+  MYDEMOAPP_SEL_ADD_TO_CART: cartBt
+  MYDEMOAPP_SEL_CHECKOUT_BUTTON: cartBt
+  MYDEMOAPP_SEL_FULLNAME: fullNameET
+  MYDEMOAPP_SEL_ADDRESS1: address1ET
+  MYDEMOAPP_SEL_ADDRESS2: address2ET
+  MYDEMOAPP_SEL_CITY: cityET
+  MYDEMOAPP_SEL_STATE: stateET
+  MYDEMOAPP_SEL_ZIP: zipET
+  MYDEMOAPP_SEL_COUNTRY: countryET
+  MYDEMOAPP_SEL_TO_PAYMENT: paymentBtn
+  MYDEMOAPP_SEL_CARD_NAME: nameET
+  MYDEMOAPP_SEL_CARD_NUMBER: cardNumberET
+  MYDEMOAPP_SEL_CARD_EXPIRY: expirationDateET
+  MYDEMOAPP_SEL_CARD_CVV: securityCodeET
+  MYDEMOAPP_SEL_REVIEW_ORDER: paymentBtn
+  MYDEMOAPP_SEL_PLACE_ORDER: paymentBtn
+  MYDEMOAPP_SEL_COMPLETE_TITLE: completeTV
+  MYDEMOAPP_SEL_THANK_YOU: thankYouTV

@@ -1,0 +1,13 @@
+# OneFlow QA — Stage 0 dependencies (all versions pinned)
+# License check: see STAGE0_REPORT.md
+robotframework==7.5.1
+robotframework-requests==0.9.7
+robotframework-databaselibrary==2.5.0
+robotframework-browser==21.1.0
+robotframework-appiumlibrary==3.2.1
+pymssql==2.4.6
+pyyaml==6.0.4
+fastapi==0.165.1
+uvicorn==0.55.0
+pytest==9.2.0
+httpx==0.28.1

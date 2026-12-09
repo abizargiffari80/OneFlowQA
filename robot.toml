@@ -1,0 +1,3 @@
+# robot.toml TIDAK didukung RF 7.5.1 (terverifikasi: nol penyebutan di paket).
+# Redaksi otomatis memakai tests/<project>/__init__.robot + tests/__init__.robot.
+# File ini hanya dokumentasi agar tidak dicoba lagi.

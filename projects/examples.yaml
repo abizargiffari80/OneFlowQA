@@ -1,0 +1,74 @@
+project: examples
+description: Aplikasi contoh (FastAPI + SQLite + web) milik OneFlow QA
+active_environment: Dev contoh
+environments:
+- name: Dev contoh
+  warning: false
+  variables:
+  - name: alamat_server
+    value: http://127.0.0.1:8765
+    type: default
+  - name: alamat_web
+    value: http://127.0.0.1:8765
+    type: default
+  - name: email_uji
+    value: demo@oneflow.local
+    type: default
+  - name: product_name
+    value: Buku
+    type: default
+  - name: password_uji
+    type: secret
+  database:
+    name: Database contoh
+    type: sqlite
+    database: examples/appdata/demo.db
+    host: ''
+    port: ''
+    user: ''
+    password_secret: password_uji
+- name: UAT
+  warning: true
+  variables:
+  - name: alamat_server
+    value: https://uat.contoh
+    type: default
+  - name: email_uji
+    value: qa@contoh
+    type: default
+  - name: password_uji
+    type: secret
+  database:
+    name: UAT DB
+    type: postgresql
+    database: oneflow
+    host: db.uat.contoh
+    port: '5432'
+    user: qa
+    password_secret: password_uji
+labels:
+  EXAMPLES_API_URL: Alamat server
+  EXAMPLES_ENDPOINT_LOGIN: Endpoint login
+  EXAMPLES_ENDPOINT_ORDERS: Endpoint data
+  EXAMPLES_DEMO_EMAIL: Email akun uji
+  EXAMPLES_DEMO_PASSWORD: Password akun uji
+variables:
+  EXAMPLES_API_URL: http://127.0.0.1:8765
+  EXAMPLES_ENDPOINT_LOGIN: /auth/login
+  EXAMPLES_ENDPOINT_LOGIN_ALT: /auth/login-alt
+  EXAMPLES_ENDPOINT_ORDERS: /orders
+  EXAMPLES_ENDPOINT_RESET: /test/reset
+  EXAMPLES_ENDPOINT_ECHO: /debug/echo
+  EXAMPLES_AUTH_STYLE: bearer
+  EXAMPLES_AUTH_HEADER: Authorization
+  EXAMPLES_AUTH_QUERY_PARAM: token
+  EXAMPLES_TOKEN_LOCATION: data.token
+  EXAMPLES_DB_API_MODULE: sqlite3
+  EXAMPLES_DB_TABLE_ORDERS: orders
+  EXAMPLES_DB_PLACEHOLDER: '?'
+  EXAMPLES_DB_PATH_REL: examples/appdata/demo.db
+  EXAMPLES_BROWSER: chromium
+  EXAMPLES_BROWSER_TIMEOUT: 15s
+  EXAMPLES_SEL_ORDER_ID: '[data-testid="order-id"]'
+  EXAMPLES_SEL_ORDER_STATUS: '[data-testid="order-status"]'
+  EXAMPLES_SEL_ORDER_PRODUCT: '[data-testid="order-product"]'

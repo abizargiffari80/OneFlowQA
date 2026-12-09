@@ -1,0 +1,46 @@
+# ===== Secrets / local env (WAJIB tidak masuk repo) =====
+*.local
+*.local.*
+env/**/*.local
+.env
+.env.*
+!.env.example
+!env/**/.env.*.example
+
+# ===== Hasil run =====
+results/
+log.html
+output.xml
+report.html
+
+# ===== Data aplikasi contoh =====
+examples/appdata/
+
+# ===== Python =====
+.venv/
+__pycache__/
+*.py[cod]
+
+# ===== Node =====
+node_modules/
+
+# ===== Binary besar =====
+*.apk
+examples/apk/
+
+# ===== Project eksternal (milik user, bukan bagian OneFlow) =====
+tools/robotstudio-review/robotstudio/
+
+# ===== Lain-lain =====
+.rag/
+*.log
+
+# ===== Cache/turunan alat =====
+.pytest_cache/
+*.tsbuildinfo
+results/_gen*/
+
+# ===== Playwright artifacts =====
+studio/web/test-results/
+studio/web/playwright-report/
+
