@@ -41,3 +41,36 @@ Tanggal: 9 Desember 2026 · Status: **A1–A4 SELESAI + 7 blocker diperbaiki**. 
 
 ## Berikutnya
 **Tahap 2 Fase 1** — Run + status per kartu (kartu "Perlu diisi" menolak Run; nonaktif = Dilewati; environment + alamat target di bar Run; konfirmasi env hati-hati; SSE tanpa token di URL; redasi stdout/stderr; `results/runs/` di `.gitignore`; `secret_leak_check` atas folder run). Lalu Slice B (DB card, Assert Value, aksi web).
+
+---
+
+# Tambahan (9 Desember 2026, sesi berikutnya)
+
+## A — README
+README.md diganti dengan versi baru; semua perintah diverifikasi (Python 3.14.6, rfbrowser, RequestsLibrary, `run_dev.ps1`/`start_app.ps1`, `npm run test:e2e`, suite). Perbaikan: versi RF 7.5.1; perintah capture console membuat folder `results\console` dulu; **Pages** dan **Project/Test explorer** ditandai **rencana** (status + bullet + roadmap dipisah).
+
+## B — kartu "Kirim permintaan API" (pola Postman)
+1. Method + URL selalu di atas; tab Params/Header/Auth/Body/Extract/Assert Response dengan angka (`Header (2)`), tab default = Params.
+2. BUG Header auto-terisi diperbaiki (chip hanya menempel ke baris yang ada; tanpa baris → tidak ada yang dibuat). `@cfg`/`@chip` **tidak pernah tampil** di UI (selalu `{{nama}}`; server mengubah `{{nama}}`→`${nama}`). Test regresi pytest + Playwright.
+3. "Langkah lanjutan": nama argumen asli dari **Libdoc** (`base_url, path, email, password`; varargs → `Nilai 1/2`, bukan `items`/`argN`); "Simpan ke variabel" tanpa `${ }`.
+
+## C — A5: Project & Test explorer
+- Config studio `projects/_studio.json` (gitignored): project aktif, project eksternal, test terakhir.
+- Header: **project switcher** + **Open project folder**.
+- Start screen: **project aktif + test terakhir** + **pohon** (Project > Folder > Suite > Test case) dengan **pencarian** dan **filter Tag (OR)**.
+- CRUD folder/suite/test case (New/Rename/Duplicate/Move/Delete dengan konfirmasi); rename/move **memperbaiki path import relatif** (`Resource/Library/Variables`).
+- Konvensi `tests/<project>/<area>/<fitur>.robot`; test case didukung banyak per file.
+- Backend: `GET /api/projects`, `POST /api/projects/active|open|last-test`, `GET /api/tree/{project}`, `POST /api/explorer/op`.
+- Bukti: pytest **30/30** (termasuk tree + CRUD + perbaikan import); Playwright **14/14** (termasuk `explorer.spec.ts`); screenshot `explorer.png`, `explorer-folder.png`.
+
+## Verifikasi sesi ini
+| Cek | Hasil |
+| --- | --- |
+| Playwright studio/web | **14/14** (workers=1) |
+| pytest studio | **30/30** |
+| roundtrip `.robot` | lulus |
+| secret leak check | bersih |
+| `tsc -b` | 0 |
+| robot `tests\examples` | 12/12 |
+
+Catatan: `playwright.config.ts` diatur `workers: 1` agar stabil (test berbagi satu backend). SPEC.md ke v1.4 menyusul setelah A5 (sesuai keputusan).
