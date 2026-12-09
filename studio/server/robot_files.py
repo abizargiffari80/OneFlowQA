@@ -433,6 +433,10 @@ def _card_group_terminal(template_id: str, line: str) -> bool:
         return key == "Should Be Equal"
     if template_id == "keyword":
         return True
+    if template_id == "api-request":
+        # Blok "Kirim permintaan API" ditutup oleh baris konfigurasi `# draf:`
+        # yang selalu ditulis paling akhir (agar parse-balik lossless).
+        return line.strip().startswith(kartu.DRAF_PREFIX)
     return False
 
 
@@ -657,7 +661,7 @@ def _ensure_imports(model, needed: list[dict], rel_id: str) -> None:
         if key in have:
             continue
         name = item["name"]
-        if item["type"] in ("SecretStore", "kartu"):
+        if item["type"] in ("SecretStore", "kartu") or name.endswith(".py"):
             name = f"{rel_prefix}resources/{item['name']}"
         node = LibraryImport.from_params(name) if kind == "LibraryImport" else ResourceImport.from_params(name)
         insert_at = 0
@@ -669,39 +673,54 @@ def _ensure_imports(model, needed: list[dict], rel_id: str) -> None:
         have.add(key)
 
 
+def _draf_node(fields: dict):
+    return Comment(
+        [Token(Token.SEPARATOR, "    "), Token(Token.COMMENT, kartu.encode_draf(fields or {})), Token(Token.EOL, "\n")]
+    )
+
+
+def _content_node(line: str):
+    """Satu baris .robot -> node KeywordCall (assign/keyword/argumen)."""
+    cells = [c for c in re.split(r"\s{2,}", line.strip()) if c]
+    tokens = [Token(Token.SEPARATOR, "    ")]
+    if cells[0].startswith("${") and cells[0].endswith("="):
+        tokens.append(Token(Token.ASSIGN, cells[0]))
+        tokens.append(Token(Token.SEPARATOR, "    "))
+        tokens.append(Token(Token.KEYWORD, cells[1] if len(cells) > 1 else "Log"))
+        rest = cells[2:]
+    else:
+        tokens.append(Token(Token.KEYWORD, cells[0]))
+        rest = cells[1:]
+    for c in rest:
+        tokens.append(Token(Token.SEPARATOR, "    "))
+        tokens.append(Token(Token.ARGUMENT, c))
+    tokens.append(Token(Token.EOL, "\n"))
+    return KeywordCall(tokens)
+
+
 def _kartu_block_nodes(template_id: str, fields: dict, varname: str | None, resolve, marker_suffix: str = "") -> list:
     """Bangun node AST untuk satu blok kartu: penanda + baris ekspansi."""
     nodes = []
     marker_text = f"{kartu.MARKER}{template_id}{marker_suffix}"
     nodes.append(Comment([Token(Token.COMMENT, marker_text), Token(Token.EOL, "\n")]))
     lines = kartu.expand(template_id, fields, varname, resolve)
+    if template_id == "api-request":
+        # Konfigurasi terstruktur selalu disimpan sebagai `# draf:` paling AKHIR
+        # (penutup blok) agar parse-balik lossless untuk semua tab.
+        for line in lines:
+            if line.strip():
+                nodes.append(_content_node(line))
+        nodes.append(_draf_node(fields))
+        return nodes
     if not lines:
         # Kartu belum lengkap: simpan draf nilai setengah jadi sebagai komentar
         # `# draf: {...}` agar tidak hilang saat autosave/muat ulang (A1).
-        draf = Comment(
-            [Token(Token.SEPARATOR, "    "), Token(Token.COMMENT, kartu.encode_draf(fields or {})), Token(Token.EOL, "\n")]
-        )
-        nodes.append(draf)
+        nodes.append(_draf_node(fields))
         return nodes
     for line in lines:
         if not line.strip():
             continue
-        cells = [c for c in re.split(r"\s{2,}", line.strip()) if c]
-        tokens = [Token(Token.SEPARATOR, "    ")]
-        if cells[0].startswith("${") and cells[0].endswith("="):
-            tokens.append(Token(Token.ASSIGN, cells[0]))
-            tokens.append(Token(Token.SEPARATOR, "    "))
-            tokens.append(Token(Token.KEYWORD, cells[1] if len(cells) > 1 else "Log"))
-            for c in cells[2:]:
-                tokens.append(Token(Token.SEPARATOR, "    "))
-                tokens.append(Token(Token.ARGUMENT, c))
-        else:
-            tokens.append(Token(Token.KEYWORD, cells[0]))
-            for c in cells[1:]:
-                tokens.append(Token(Token.SEPARATOR, "    "))
-                tokens.append(Token(Token.ARGUMENT, c))
-        tokens.append(Token(Token.EOL, "\n"))
-        nodes.append(KeywordCall(tokens))
+        nodes.append(_content_node(line))
     return nodes
 
 

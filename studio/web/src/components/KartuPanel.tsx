@@ -1,6 +1,7 @@
 import type { KartuItem, TemplateField } from "../kartu";
 import { labelKartu } from "./KartuCard";
 import { tampilNilai, type LabelMap } from "../labels";
+import ApiRequestPanel from "./ApiRequestPanel";
 
 export interface Chip {
   nilai: string;
@@ -289,6 +290,18 @@ export default function KartuPanel({
       </label>
     );
   };
+
+  if (item.template === "api-request") {
+    return (
+      <div>
+        <ApiRequestPanel item={item} items={items} envVars={envVars} onChange={onChange} />
+        <div className="space-y-4 px-4 pb-4">
+          {aksi}
+          {item.disabled && <p className="text-[12px] text-slate-400 dark:text-[#6b7280]">Kartu ini dilewati (nonaktif).</p>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 p-4">

@@ -480,6 +480,67 @@ def test_template_menandai_kolom_env(client):
     assert sumber("buka-halaman", "path") is None
 
 
+def test_api_request_kartu_roundtrip(client):
+    """A4: kartu 'Kirim permintaan API' -> .robot valid + parse-balik lossless."""
+    import json
+
+    c, tmp = client
+    # login dulu supaya ada langkah penghasil token (@chip:1)
+    r = c.post(
+        "/api/tests/demo/fixture.robot/kartu",
+        json={"test": "Test Kedua", "after_item": -1, "template": "login-api", "fields": {"url": "http://x", "endpoint": "/l", "email": "a@b", "password_env": "EXAMPLES_DEMO_PASSWORD"}},
+    )
+    assert r.status_code == 200, r.text
+    cfg = {
+        "method": "POST",
+        "url": "@cfg:alamat_server",
+        "path": "/orders",
+        "timeout": "15s",
+        "params": [{"k": "q", "v": "@cfg:email_uji"}],
+        "headers": [{"k": "X-Trace", "v": "abc"}],
+        "auth": {"type": "token", "token": "@chip:3"},
+        "body": {"type": "json", "text": '{"product":"Buku"}'},
+        "extract": [{"from": "json.data.id", "var": "order_id"}],
+        "assert": {"status": "201", "contains": "CREATED"},
+    }
+    r = c.post(
+        "/api/tests/demo/fixture.robot/kartu",
+        json={"test": "Test Kedua", "after_item": -1, "template": "api-request", "fields": {"cfg": json.dumps(cfg)}},
+    )
+    assert r.status_code == 200, r.text
+    text = (tmp / "tests" / "demo" / "fixture.robot").read_text(encoding="utf-8-sig")
+    assert "Kirim Permintaan API" in text
+    assert "${resp}=    Kirim Permintaan API" in text
+    assert "Create Dictionary    q    ${email_uji}" in text
+    assert "auth_token=${token}" in text
+    assert "${order_id}=    Ambil Dari Respons    ${resp}    json.data.id" in text
+    assert "Should Be Equal As Integers    ${resp}[status]    201" in text
+    assert "resources/api_client.py" in text
+    # parse-balik lossless: cfg kembali identik
+    items = c.get("/api/tests/demo/fixture.robot?test=Test%20Kedua").json()["items"]
+    card = next(i for i in items if i.get("template") == "api-request")
+    assert json.loads(card["fields"]["cfg"]) == cfg
+    assert card["perlu_diisi"] is False
+
+
+def test_api_request_belum_lengkap_simpan_draf(client):
+    import json
+
+    c, tmp = client
+    r = c.post(
+        "/api/tests/demo/fixture.robot/kartu",
+        json={"test": "Test Kedua", "after_item": -1, "template": "api-request", "fields": {"cfg": json.dumps({"method": "GET", "url": ""})}},
+    )
+    assert r.status_code == 200, r.text
+    text = (tmp / "tests" / "demo" / "fixture.robot").read_text(encoding="utf-8-sig")
+    assert "Kirim Permintaan API" not in text  # belum lengkap: hanya draf
+    assert "# draf:" in text
+    items = c.get("/api/tests/demo/fixture.robot?test=Test%20Kedua").json()["items"]
+    card = next(i for i in items if i.get("template") == "api-request")
+    assert json.loads(card["fields"]["cfg"])["method"] == "GET"
+    assert card["perlu_diisi"] is True
+
+
 def test_eol_bom_dipertahankan_oleh_operasi(client):
     import robot_files as rf_mod
 

@@ -131,6 +131,22 @@ function Ringkasan({ item, labels, items }: { item: KartuItem; labels: LabelMap;
         </span>
       );
     }
+    case "api-request": {
+      let c: Record<string, unknown> = {};
+      try {
+        c = JSON.parse((f.cfg ?? "") || "{}") as Record<string, unknown>;
+      } catch {
+        c = {};
+      }
+      const clean = (s: string) => s.replace(/@cfg:([A-Za-z0-9_]+)/g, "{{$1}}").replace(/@chip:(\d+)/g, "{{hasil langkah $1}}");
+      const m = String(c.method ?? "?").toUpperCase();
+      const url = clean(String(c.url ?? "") + String(c.path ?? ""));
+      return (
+        <span>
+          {m} {url ? <span className="font-mono text-[12px]">{url}</span> : <span className="text-slate-400 dark:text-[#6b7280]">(URL belum diisi)</span>}
+        </span>
+      );
+    }
     default:
       return null;
   }

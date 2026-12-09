@@ -108,4 +108,42 @@ test.describe("1.7 kartu lengkap", () => {
     await expect(pwSelect).toHaveValue("");
     await page.screenshot({ path: path.join(SHOTS, "17-db-postgres.png"), fullPage: true });
   });
+
+  test("kartu Kirim permintaan API: tab lengkap + isi tersimpan (A4)", async ({ page }) => {
+    const id = "e2e_17_api.robot";
+    const ctx = await pwRequest.newContext();
+    const headers = { ...(await session(ctx)), "Content-Type": "application/json" };
+    if (fs.existsSync(filePath(id))) fs.unlinkSync(filePath(id));
+    await ctx.post(`${API}/api/tests/create`, { headers, data: { id, template: "kosong" } });
+    const cfg = {
+      method: "POST",
+      url: "@cfg:alamat_server",
+      path: "/orders",
+      timeout: "15s",
+      params: [{ k: "q", v: "x" }],
+      headers: [],
+      auth: { type: "token" },
+      body: { type: "json", text: '{"product":"Buku"}' },
+      extract: [{ from: "json.data.id", var: "order_id" }],
+      assert: { status: "201", contains: "" },
+    };
+    await ctx.post(`${API}/api/tests/${id}/kartu`, {
+      headers,
+      data: { test: "Test Baru", after_item: -1, template: "api-request", fields: { cfg: JSON.stringify(cfg) } },
+    });
+    await ctx.dispose();
+
+    await page.goto("/");
+    await page.getByRole("button", { name: new RegExp("e2e_17_api\\.robot") }).click();
+    await page.getByTestId("kartu").first().click();
+    for (const t of ["Permintaan", "Params", "Header", "Auth", "Body", "Extract", "Assert Response"]) {
+      await expect(page.locator("aside").getByRole("button", { name: t, exact: true })).toBeVisible();
+    }
+    // tab Params menampilkan baris q
+    await page.locator("aside").getByRole("button", { name: "Params", exact: true }).click();
+    await expect(page.locator("aside input").first()).toHaveValue("q");
+    await page.screenshot({ path: path.join(SHOTS, "17-api-request.png") });
+
+    if (fs.existsSync(filePath(id))) fs.unlinkSync(filePath(id));
+  });
 });

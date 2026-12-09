@@ -45,6 +45,22 @@ TEMPLATES: dict[str, dict] = {
         "imports": [{"type": "Resource", "name": "kartu.resource"}],
         "butuh": "login-api",
     },
+    "api-request": {
+        "label": "Kirim permintaan API",
+        "kategori": "API",
+        "fields": [
+            {
+                "key": "cfg",
+                "label": "Konfigurasi permintaan",
+                "contoh": "",
+                "keterangan": "Atur method, URL, Params, Header, Auth, Body, Extract, dan Assert lewat tab di panel.",
+                "wajib": False,
+                "type": "text",
+            },
+        ],
+        "produce": {"var": "resp", "label": "Response"},
+        "imports": [{"type": "Library", "name": "api_client.py"}],
+    },
     "cek-database": {
         "label": "Cek database",
         "kategori": "Database",
@@ -97,6 +113,7 @@ KATEGORI_URUT = ["API", "Database", "Web", "Pemeriksaan", "Lanjutan"]
 LINE_KEYWORD = {
     "login-api": "Login Ke API",
     "kirim-data": "Kirim Data Ke API",
+    "api-request": "Kirim Permintaan API",
     "cek-database": "Buka Database",
     "buka-halaman": "New Browser",
     "cek-hasil": "Should Be Equal",
@@ -124,6 +141,22 @@ def decode_draf(line: str) -> dict | None:
     except json.JSONDecodeError:
         return None
     return {str(k): str(v) for k, v in obj.items()} if isinstance(obj, dict) else None
+
+
+def load_cfg(fields: dict) -> dict:
+    """Baca konfigurasi kartu "Kirim permintaan API" dari field `cfg`.
+
+    Nilai boleh berupa dict langsung atau string JSON (dari UI/draf)."""
+    raw = (fields or {}).get("cfg", {})
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return {}
+    try:
+        obj = json.loads(raw)
+    except (ValueError, TypeError):
+        return {}
+    return obj if isinstance(obj, dict) else {}
 
 
 def resolve_value(value: str, varmap: dict[int, str], cfg: dict[str, str]) -> str:
@@ -155,6 +188,9 @@ def is_lengkap(template_id: str, fields: dict) -> bool:
     def ne(k: str) -> bool:
         return bool(f.get(k))
 
+    if template_id == "api-request":
+        cfg = load_cfg(fields)
+        return bool(str(cfg.get("method", "")).strip()) and bool(str(cfg.get("url", "")).strip())
     if template_id == "login-api":
         return all(ne(k) for k in ("url", "endpoint", "email", "password_env"))
     if template_id == "kirim-data":
@@ -208,6 +244,66 @@ def expand(template_id: str, fields: dict, varname: str | None, resolve) -> list
             ]
         return [f"{prefix}Kirim Data Ke API    {url}    {endpoint}    ${{None}}    {method}"]
 
+    if template_id == "api-request":
+        cfg = load_cfg(fields)
+        if not is_lengkap(template_id, fields or {}):
+            return []
+        lines: list[str] = []
+        params = [p for p in (cfg.get("params") or []) if str(p.get("k", "")).strip()]
+        if params:
+            cells = []
+            for p in params:
+                cells.append(resolve(str(p.get("k", ""))))
+                cells.append(resolve(str(p.get("v", ""))))
+            lines.append("${params}=    Create Dictionary    " + "    ".join(cells))
+        headers = [h for h in (cfg.get("headers") or []) if str(h.get("k", "")).strip()]
+        if headers:
+            cells = []
+            for h in headers:
+                cells.append(resolve(str(h.get("k", ""))))
+                cells.append(resolve(str(h.get("v", ""))))
+            lines.append("${headers}=    Create Dictionary    " + "    ".join(cells))
+        method = str(cfg.get("method", "GET") or "GET").upper()
+        url = resolve(str(cfg.get("url", "")) + str(cfg.get("path", "")))
+        timeout = str(cfg.get("timeout") or "10s").strip()
+        auth = cfg.get("auth") or {}
+        auth_type = str(auth.get("type", "none") or "none")
+        call = [f"method={method}", f"url={url}", f"timeout={timeout}"]
+        if params:
+            call.append("params=${params}")
+        if headers:
+            call.append("headers=${headers}")
+        call.append(f"auth={auth_type}")
+        if auth_type == "token" and str(auth.get("token", "")).strip():
+            call.append("auth_token=" + resolve(str(auth.get("token", ""))))
+        elif auth_type == "basic":
+            call.append("auth_user=" + resolve(str(auth.get("user", ""))))
+            if str(auth.get("password", "")).strip():
+                call.append("auth_password=" + resolve(str(auth.get("password", ""))))
+        elif auth_type == "apikey":
+            call.append("api_key_name=" + resolve(str(auth.get("key_name", ""))))
+            if str(auth.get("key_value", "")).strip():
+                call.append("api_key=" + resolve(str(auth.get("key_value", ""))))
+        body = cfg.get("body") or {}
+        btype = str(body.get("type", "none") or "none")
+        call.append(f"body_type={btype}")
+        if btype != "none" and str(body.get("text", "")).strip():
+            call.append("body=" + resolve(str(body.get("text", ""))))
+        rv = varname or "resp"
+        prefix = f"${{{varname}}}=    " if varname else ""
+        lines.append(prefix + "Kirim Permintaan API    " + "    ".join(call))
+        for e in cfg.get("extract") or []:
+            src = str(e.get("from", "")).strip()
+            var = str(e.get("var", "")).strip()
+            if src and var:
+                lines.append(f"${{{var}}}=    Ambil Dari Respons    ${{{rv}}}    {src}")
+        a = cfg.get("assert") or {}
+        if str(a.get("status", "")).strip():
+            lines.append(f"Should Be Equal As Integers    ${{{rv}}}[status]    {str(a.get('status')).strip()}")
+        if str(a.get("contains", "")).strip():
+            lines.append(f"Should Contain    ${{{rv}}}[body]    " + resolve(str(a.get("contains", ""))))
+        return lines
+
     if template_id == "cek-database":
         return [
             f"Buka Database    {f['db_rel'].strip()}",
@@ -238,7 +334,7 @@ def line_count(template_id: str) -> int:
     """Jumlah baris konten templat saat semua field terisi sesuai bentuk baku."""
     if template_id == "kirim-data":
         return 2  # bentuk baku dengan data; tanpa data 1 - ditangani parse
-    if template_id in ("login-api", "buka-halaman", "cek-hasil", "keyword"):
+    if template_id in ("login-api", "buka-halaman", "cek-hasil", "keyword", "api-request"):
         return 1
     if template_id == "cek-database":
         return 3
