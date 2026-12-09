@@ -1,43 +1,43 @@
-# STAGE1.7 REPORT — Kartu lengkap (Slice A: A1–A3 + rapikan)
+# STAGE1.7 REPORT — Kartu lengkap (Slice A)
 
-Tanggal: 8 Desember 2026 · Status: **A1, A2, A3 SELESAI; A4 BELUM**. Menunggu coba-mu.
+Tanggal: 9 Desember 2026 · Status: **A1–A4 SELESAI + 7 blocker diperbaiki**. Menunggu coba-mu.
 
-## Status per item
+## Blocker yang diminta (sebelum A4) — selesai
 
-| Item | Status | Bukti |
-| --- | --- | --- |
-| A1 bug isian hilang saat mengetik | ✅ DIUJI | draf `# draf: {json}` di file + simpan tanpa muat ulang; Playwright "ketik lambat" lulus; `e2e-shots/a1-draft-tersimpan.png` |
-| A2 tak ada sintaks internal (@cfg/@chip) di UI; variabel = chip manusia | ✅ DIUJI | `e2e-shots/handwritten-file.png`; placeholder kartu diganti teks manusia |
-| A3 layar Environment | ✅ DIUJI (baca/tulis) | `e2e-shots/...`; endpoint `/api/environments`; secret ke `.env.<slug>.local` |
-| A4 kartu API Request (tab) | ⏳ BELUM | berikutnya |
+| # | Item | Status | Bukti |
+| --- | --- | --- | --- |
+| 1 | "Buka halaman web" TIDAK mengisi "Alamat dasar" dengan hasil langkah; kolom kosong sampai dipilih | ✅ | `kartu.parse_fields` tidak lagi mengarang `@cfg:`; nilai `@chip:` yang lengket dibersihkan saat dibaca (`robot_files.build_items`); screenshot `17-buka-halaman.png` — kartu jadi "Halaman belum diisi." |
+| 2 | Daftar "Sisipkan variable" dari Environment AKTIF + hasil langkah; label = nama apa adanya; Secret hanya di kolom password/token | ✅ | `KartuPanel.chipsTersedia/chipsSecret`; chip = `alamat_server, alamat_web, email_uji, product_name`; kunci lama (`Uji`, `Jwt Secret`, `Url Secret`, `Canary`) hilang; `password_uji` hanya muncul di kolom Password; pytest `test_env_keys...` + Playwright `17-login-chips.png` |
+| 3 | SQLite sembunyikan Host/Port/User/Password; password tidak terpilih otomatis (default kosong) | ✅ | `EnvironmentScreen.tsx`; seed `projects/examples.yaml` `password_secret: ''`; screenshot `17-db-sqlite.png` / `17-db-postgres.png` |
+| 4 | Tombol kembali di header; "dipilih = aktif"; tombol "Jadikan environment aktif" dihapus | ✅ | Header `← Back to test` / `← Home`; env yang dipilih = aktif (chip `● … · aktif`); tombol lama dihapus |
+| 5 | "Cek hasil" tak lagi menulis "Bandingkan dan"; "Keyword bebas (lanjutan)" menampilkan isi | ✅ | Ringkasan `KartuCard.tsx`: "Harus sama: A dengan B" / "Cek hasil belum diisi."; keyword: "Panggil <kw> (args) → assign" |
+| 6 | Label kolom tabel Variable pakai English | ✅ | `NAME / VALUE / TYPE` |
+| 7 | git init + .gitignore (env/**/.env*.local, results/, node_modules, __pycache__, Telematics) + secret_leak_check sebelum commit | ✅ | Repo sudah di-init & di-push sebelumnya; `.gitignore` diperkuat; `secret_leak_check` bersih; commit `1aa5464` |
 
-## Rapikan (6)
+## A4 — kartu "Kirim permintaan API"
 
-1. Placeholder `@cfg:`/`@chip:N` dihapus dari semua kartu (termasuk lama) → chip berlabel. ✅
-2. Judul panel kanan sticky (`Judul` sticky top-0) — tidak terpotong saat scroll. ✅
-3. Ringkasan "Jenis kirim" tidak lagi mengarang "Buat (POST)" bila belum dipilih → "Jenis kirim belum dipilih". ✅
-4. Kalimat validasi jadi utuh: "Pisahkan dengan koma, mis. nama=Buku, jumlah=1. Wajib untuk Buat (POST) dan Ubah (PATCH)." ✅
-5. Status "Ubah kartu — tersimpan" dibersihkan saat kembali ke layar awal / buka file. ✅
-6. "Mulai kosong": tanya nama test, simpan di `tests/` (bukan `examples/`), file internal (`_*`, `probe/*`, `__init__`) disembunyikan dari daftar. ✅
-
-## A3 — Environment (ringkas)
-- Header: tombol **Environment: <nama aktif>** → layar Environment.
-- Layar: daftar environment, nama, **Tag** (Default / UAT-staging hati-hati), tabel **Variable** (Nama/Nilai/Jenis Default|Secret; Secret tampil `••••`), **Database connection** (jenis SQLite/PostgreSQL/MySQL/SQL Server, host, port, nama DB, user, password dari variable Secret), **Runtime variables** (kosong sampai run).
-- Penyimpanan: non-rahasia → `projects/<p>.yaml` (`environments:`), Secret → `env/<p>/.env.<slug>.local`. Endpoint `GET/PUT /api/environments/{project}`. Test pytest memastikan nilai Secret **tidak pernah dikembalikan**.
-- Contoh terisi: `Dev contoh` (aktif) + `UAT · hati-hati`.
+- Panel bertab: **Permintaan** (method/URL/Path/timeout) · **Params** · **Header** · **Auth** (Tanpa / Token dari login / Basic / API key) · **Body** (Tanpa / JSON / Form / Teks) · **Extract** (body.x / header.x / status → variabel) · **Assert Response** (status, body memuat teks).
+- Generate `.robot` valid + **parse-balik lossless**: konfigurasi utuh disimpan sebagai `# draf: {...}` di akhir blok; server membaca ulang persis.
+- Library runtime baru **`resources/api_client.py`** (real `requests`): keyword `Kirim Permintaan API` (status/body/json/headers) & `Ambil Dari Respons` (status / body / header.X / json.a.b.c).
+- Server menambah import `resources/api_client.py` otomatis.
+- Bukti: pytest `test_api_request_kartu_roundtrip` + `test_api_request_belum_lengkap_simpan_draf`; Playwright tab test; robot asli GET `/health` + POST `/auth/login` → **2/2 PASS**; screenshot `17-api-request.png`.
 
 ## Verifikasi
+
 | Cek | Hasil |
 | --- | --- |
-| Playwright (8 test) | **8/8 lulus** |
-| pytest studio | **21/21** |
-| roundtrip `.robot` | lulus |
+| Playwright (studio/web) | **11/11 lulus** |
+| pytest studio | **25/25** |
+| roundtrip `.robot` | lulus (lossless+EOL) |
 | secret leak check | bersih |
 | `tsc -b` | 0 |
-| `robot tests\examples` | 12/12 |
+| robot `resources/api_client.py` (GET/POST asli) | 2/2 |
+| robot `tests\examples` | 12/12 (tidak berubah) |
 
 ## Catatan / keterbatasan
-- A3 baru **baca/tulis**; **wiring** environment aktif ke run (`--variablefile env/loader.py:<project>:<slug>`) menyusul di Tahap 2 Fase 1, bersama konfirmasi environment hati-hati.
-- Template "Web: login" (dari mockup) menunggu aksi web di Slice B.
-- Insiden internal: glob pembersihan sempat menghapus `examples/e2e_api_db_web.robot` — **dipulihkan** dan suite 12/12 hijau kembali.
-- A4 (kartu API Request) belum dikerjakan.
+- Nilai sel yang memuat **2+ spasi** akan terpisah di format .robot (batasan umum robot space-separated); hindari spasi ganda pada nilai.
+- Wiring environment aktif ke run (`--variablefile env/loader.py:<project>:<slug>`) + konfirmasi environment hati-hati menyusul di Tahap 2 Fase 1 (baru sampai "baca/tulis" di A3).
+- `tests/test_saya*.robot` adalah file eksplorasi lama; kartu `buka-halaman`-nya sekarang tampil kosong berkat pembersihan chip.
+
+## Berikutnya
+**Tahap 2 Fase 1** — Run + status per kartu (kartu "Perlu diisi" menolak Run; nonaktif = Dilewati; environment + alamat target di bar Run; konfirmasi env hati-hati; SSE tanpa token di URL; redasi stdout/stderr; `results/runs/` di `.gitignore`; `secret_leak_check` atas folder run). Lalu Slice B (DB card, Assert Value, aksi web).
