@@ -43,6 +43,8 @@ def client():
         "EXAMPLES_DEMO_PASSWORD=demo-pass-123\nEXAMPLES_JWT_SECRET=rahasia-demo\n",
         encoding="utf-8",
     )
+    (tmp / "projects").mkdir(parents=True, exist_ok=True)
+    (tmp / "projects" / "demo.yaml").write_text("project: demo\n", encoding="utf-8")
     old = os.environ.get("ONEFLOW_DATA_ROOT")
     os.environ["ONEFLOW_DATA_ROOT"] = str(tmp)
     import importlib
@@ -562,6 +564,77 @@ def test_resolve_tampilan_kurung_kurawal():
     assert kartu.resolve_value("{{alamat_server}}/orders", {}, {}) == "${alamat_server}/orders"
     assert kartu.resolve_value("@chip:1/x", {1: "token"}, {}) == "${token}/x"
     assert kartu.resolve_value("@cfg:email_uji", {}, {}) == "${email_uji}"
+
+
+def test_projects_dan_tree(client):
+    c, _ = client
+    info = c.get("/api/projects").json()
+    names = [p["name"] for p in info["projects"]]
+    assert "demo" in names
+    tree = c.get("/api/tree/demo").json()
+
+    suites = []
+
+    def collect(nodes):
+        for n in nodes:
+            if n["kind"] == "suite":
+                suites.append(n)
+            else:
+                collect(n.get("children", []))
+
+    collect(tree["nodes"])
+    fix = next(s for s in suites if s["name"] == "fixture.robot")
+    assert [t["name"] for t in fix["tests"]] == ["Test Pertama", "Test Kedua"]
+    # aktif bisa diganti
+    r = c.post("/api/projects/active", json={"project": "demo"})
+    assert r.status_code == 200 and r.json()["active"] == "demo"
+
+
+def test_explorer_crud_folder_suite_testcase(client):
+    c, tmp = client
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "mkdir", "rel": "demo/sub"})
+    assert r.status_code == 200, r.text
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "create_suite", "rel": "demo/sub/baru", "test_name": "Uji X"})
+    assert r.status_code == 200, r.text
+    baru = tmp / "tests" / "demo" / "sub" / "baru.robot"
+    assert baru.exists() and "Uji X" in baru.read_text(encoding="utf-8-sig")
+    # tambah test case
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "tc_add", "rel": "demo/sub/baru.robot", "test_name": "Uji Y"})
+    assert r.status_code == 200, r.text
+    assert "Uji Y" in baru.read_text(encoding="utf-8-sig")
+    # rename test case
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "tc_rename", "rel": "demo/sub/baru.robot", "test": "Uji Y", "new_name": "Uji Z"})
+    assert r.status_code == 200, r.text
+    assert "Uji Z" in baru.read_text(encoding="utf-8-sig")
+    # rename suite
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "rename", "rel": "demo/sub/baru.robot", "new_name": "baru2.robot"})
+    assert r.status_code == 200, r.text
+    assert (tmp / "tests" / "demo" / "sub" / "baru2.robot").exists()
+    # duplikat suite
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "duplicate", "rel": "demo/sub/baru2.robot"})
+    assert r.status_code == 200, r.text
+    assert (tmp / "tests" / "demo" / "sub" / "baru2 copy.robot").exists()
+    # tolak keluar folder project
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "mkdir", "rel": "examples/xx"})
+    assert r.status_code == 422
+    # hapus folder (konfirmasi di UI)
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "delete", "rel": "demo/sub"})
+    assert r.status_code == 200 and not (tmp / "tests" / "demo" / "sub").exists()
+
+
+def test_move_suite_memperbaiki_import_relatif(client):
+    c, tmp = client
+    c.post("/api/explorer/op", json={"project": "demo", "op": "mkdir", "rel": "demo/deep/er"})
+    c.post("/api/explorer/op", json={"project": "demo", "op": "create_suite", "rel": "demo/deep/er/s.robot"})
+    p = tmp / "tests" / "demo" / "deep" / "er" / "s.robot"
+    assert "../../../resources/kartu.resource" in p.read_text(encoding="utf-8-sig")
+    r = c.post("/api/explorer/op", json={"project": "demo", "op": "move", "rel": "demo/deep/er/s.robot", "dest": "demo"})
+    assert r.status_code == 200, r.text
+    moved = tmp / "tests" / "demo" / "s.robot"
+    assert moved.exists()
+    txt = moved.read_text(encoding="utf-8-sig")
+    assert "../resources/kartu.resource" in txt
+    assert "../../../resources" not in txt
 
 
 def test_eol_bom_dipertahankan_oleh_operasi(client):

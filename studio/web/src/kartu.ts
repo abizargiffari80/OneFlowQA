@@ -141,7 +141,46 @@ export const api = {
   environments: (project: string) => get(`/api/environments/${project}`).then((r) => json<EnvData>(r)),
   saveEnvironments: (project: string, active: string, environments: EnvItem[]) =>
     send(`/api/environments/${project}`, "PUT", { active, environments }).then((r) => json<EnvData>(r)),
+  projects: () => get("/api/projects").then((r) => json<ProjectsInfo>(r)),
+  setActiveProject: (project: string) => send("/api/projects/active", "POST", { project }).then((r) => json<ProjectsInfo>(r)),
+  openProject: (name: string, root: string) => send("/api/projects/open", "POST", { name, root }).then((r) => json<ProjectsInfo>(r)),
+  setLastTest: (project: string, id: string, test: string) =>
+    send("/api/projects/last-test", "POST", { project, id, test }).then((r) => json<{ ok: boolean }>(r)),
+  tree: (project: string) => get(`/api/tree/${project}`).then((r) => json<TreeData>(r)),
+  explorerOp: (payload: Record<string, string>) =>
+    send("/api/explorer/op", "POST", payload).then((r) => json<{ ok: boolean; path?: string }>(r)),
 };
+
+export interface ProjectItem {
+  name: string;
+  external: boolean;
+  root: string;
+  tests_root: string;
+  suite_count: number;
+}
+export interface ProjectsInfo {
+  active: string;
+  projects: ProjectItem[];
+  last_test: Record<string, { id: string; test: string }>;
+}
+export interface TestCaseInfo {
+  name: string;
+  tags: string[];
+}
+export interface TreeNode {
+  kind: "folder" | "suite";
+  name: string;
+  path: string;
+  children?: TreeNode[];
+  tests?: TestCaseInfo[];
+}
+export interface TreeData {
+  project: string;
+  external: boolean;
+  root: string;
+  nodes: TreeNode[];
+  root_files: TreeNode[];
+}
 
 export interface EnvVar {
   name: string;

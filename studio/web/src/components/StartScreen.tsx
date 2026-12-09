@@ -1,11 +1,20 @@
+import ProjectTree from "./ProjectTree";
+import type { TreeData } from "../kartu";
+
 export default function StartScreen({
-  files,
+  project,
+  lastTest,
+  tree,
   onPilih,
-  onBuka,
+  onOpen,
+  onRefresh,
 }: {
-  files: { id: string; name: string }[];
+  project: string;
+  lastTest?: { id: string; test: string };
+  tree: TreeData | null;
   onPilih: (template: "test-api" | "api-database" | "kosong") => void;
-  onBuka: (id: string) => void;
+  onOpen: (id: string, test?: string) => void;
+  onRefresh: () => void;
 }) {
   const templates = [
     { id: "test-api" as const, judul: "Test API", isi: "Login, kirim data, cek hasil." },
@@ -13,12 +22,25 @@ export default function StartScreen({
     { id: "kosong" as const, judul: "Mulai kosong", isi: "Susun sendiri dari awal." },
   ];
   return (
-    <div className="mx-auto max-w-4xl px-8 pt-16">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-[#e6e9ef]">Mau mengetes apa?</h1>
+    <div className="mx-auto max-w-5xl px-8 pt-10 pb-16">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#e6e9ef]">Project: {project || "(belum ada)"}</h1>
+        {lastTest && (
+          <button
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12.5px] text-slate-600 hover:border-blue-400 dark:border-[#2a2f3a] dark:bg-[#171a21] dark:text-[#c9d0da]"
+            onClick={() => onOpen(lastTest.id, lastTest.test)}
+            title="Buka test terakhir"
+            aria-label="Lanjutkan test terakhir"
+          >
+            Lanjutkan: <span className="font-semibold">{lastTest.test}</span>{" "}
+            <span className="font-mono text-[11px] text-slate-400">{lastTest.id}</span>
+          </button>
+        )}
+      </div>
       <p className="mt-3 text-[15px] text-slate-500 dark:text-[#9aa3b2]">
         Pilih contoh, lalu ganti isinya dengan data aplikasimu. Test disusun dari atas ke bawah.
       </p>
-      <div className="mt-8 grid grid-cols-3 gap-4">
+      <div className="mt-6 grid grid-cols-3 gap-4">
         {templates.map((t) => (
           <button
             key={t.id}
@@ -31,26 +53,11 @@ export default function StartScreen({
         ))}
       </div>
 
-      <div className="mt-10">
-        <h2 className="text-[13px] font-semibold uppercase tracking-wide text-slate-400 dark:text-[#6b7280]">
-          Buka file yang sudah ada
-        </h2>
-        {files.length === 0 ? (
-          <p className="mt-2 text-[13px] text-slate-400 dark:text-[#6b7280]">Belum ada file di tests/.</p>
-        ) : (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {files.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => onBuka(f.id)}
-                className="truncate rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-mono text-[12.5px] text-slate-700 hover:border-blue-400 dark:border-[#2a2f3a] dark:bg-[#171a21] dark:text-[#c9d0da]"
-                title={f.id}
-              >
-                {f.id}
-              </button>
-            ))}
-          </div>
-        )}
+      <div className="mt-8">
+        <h2 className="text-[13px] font-semibold uppercase tracking-wide text-slate-400 dark:text-[#6b7280]">Test explorer</h2>
+        <div className="mt-2">
+          {tree ? <ProjectTree tree={tree} onOpen={onOpen} onRefresh={onRefresh} /> : <p className="text-[13px] text-slate-400">Memuat…</p>}
+        </div>
       </div>
     </div>
   );

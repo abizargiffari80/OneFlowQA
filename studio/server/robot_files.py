@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import os
 import re
+import json
+import shutil
 from pathlib import Path
 
 from robot.api import get_model
@@ -45,11 +47,22 @@ def tests_dir() -> Path:
     return data_root() / "tests"
 
 
+def _tests_root_for(rel_id: str) -> Path:
+    """Folder tests/ yang benar untuk id: repo untuk project internal,
+    folder project eksternal bila project terdaftar."""
+    rel = (rel_id or "").replace("\\", "/").strip("/")
+    first = rel.split("/")[0]
+    ext = read_studio().get("external") or {}
+    if first in ext and ext[first]:
+        return (Path(ext[first]).resolve() / "tests").resolve()
+    return tests_dir().resolve()
+
+
 def _safe_path(rel_id: str) -> Path:
     """Terima id berupa path relatif posix di bawah tests/; tolak keluar root."""
     rel = rel_id.replace("\\", "/").strip("/")
-    target = (tests_dir() / rel).resolve()
-    root = tests_dir().resolve()
+    root = _tests_root_for(rel_id)
+    target = (root / rel).resolve()
     if root not in target.parents and target != root:
         raise ValueError(f"Path di luar tests/: {rel_id}")
     if not target.exists() or target.suffix != ".robot":
@@ -502,10 +515,17 @@ def _test_groups(model, test, file_lines: list[str]) -> list[dict]:
     return groups
 
 
+_LIBDOC_CACHE: dict = {}
+
+
 def _libdoc_map(extra: list[str] | None = None) -> dict[str, dict]:
     """Peta nama-keyword(lower) -> {args, vararg, doc} dari library umum + extras (best-effort)."""
     from robot.libdoc import LibraryDocumentation
 
+    key = tuple(extra or [])
+    cached = _LIBDOC_CACHE.get(key)
+    if cached is not None:
+        return cached
     hasil: dict[str, dict] = {}
     sources = ["BuiltIn", "Collections", "String", "OperatingSystem", "DateTime", "Process"]
     sources += list(extra or [])
@@ -529,6 +549,7 @@ def _libdoc_map(extra: list[str] | None = None) -> dict[str, dict]:
                 kw.name.lower(),
                 {"args": args, "vararg": vararg, "doc": (kw.doc or "").split("\n")[0][:160]},
             )
+    _LIBDOC_CACHE[key] = hasil
     return hasil
 
 
@@ -663,7 +684,7 @@ def _ensure_imports(model, needed: list[dict], rel_id: str) -> None:
     """Tambah import Library/Resource yang belum ada di Settings (path relatif
     dihitung dari kedalaman file terhadap resources/)."""
     suite_dir = _safe_path(rel_id).parent
-    root = data_root()
+    root = _tests_root_for(rel_id).parent
     rel_prefix = ""
     target = suite_dir
     while target != root and root in target.parents:
@@ -1204,3 +1225,325 @@ def create_file(new_id: str, template: str) -> dict:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return {"id": new_id, "created": True, "sha256": _file_hash(target)}
+
+
+# ===========================================================================
+# Tahap A5: Project & Test explorer
+# ===========================================================================
+
+def _studio_path() -> Path:
+    return data_root() / "projects" / "_studio.json"
+
+
+def read_studio() -> dict:
+    p = _studio_path()
+    base = {"active": "", "external": {}, "last_test": {}}
+    if not p.exists():
+        return base
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return base
+    for k, v in base.items():
+        data.setdefault(k, v)
+    return data
+
+
+def write_studio(cfg: dict) -> None:
+    p = _studio_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def list_project_names() -> list:
+    names = []
+    proj_dir = data_root() / "projects"
+    if proj_dir.exists():
+        for f in sorted(proj_dir.glob("*.yaml")):
+            if not f.name.startswith("_"):
+                names.append(f.stem)
+    for k in sorted((read_studio().get("external") or {}).keys()):
+        if k not in names:
+            names.append(k)
+    return names
+
+
+def project_root(project: str) -> Path:
+    ext = (read_studio().get("external") or {}).get(project)
+    return Path(ext).resolve() if ext else data_root()
+
+
+def project_tests_root(project: str) -> Path:
+    return (project_root(project) / "tests").resolve()
+
+
+def _proj_guard(rel: str, project: str) -> Path:
+    rel = (rel or "").replace("\\", "/").strip("/")
+    root = project_tests_root(project)
+    target = (root / rel).resolve()
+    if root not in target.parents and target != root:
+        raise ValueError("Path di luar folder project")
+    if not rel.startswith(project + "/"):
+        raise ValueError("Path harus di dalam folder project")
+    return target
+
+
+def projects_info() -> dict:
+    st = read_studio()
+    external = st.get("external") or {}
+    projects = []
+    for name in list_project_names():
+        troot = project_tests_root(name)
+        pdir = troot / name
+        count = sum(1 for _ in pdir.rglob("*.robot")) if pdir.exists() else 0
+        projects.append({
+            "name": name,
+            "external": name in external,
+            "root": str(project_root(name)),
+            "tests_root": str(troot),
+            "suite_count": count,
+        })
+    active = st.get("active") or ""
+    names_all = [p["name"] for p in projects]
+    if active not in names_all:
+        active = names_all[0] if names_all else ""
+    return {"active": active, "projects": projects, "last_test": st.get("last_test") or {}}
+
+
+def set_active_project(name: str) -> dict:
+    st = read_studio()
+    if name and name not in list_project_names():
+        raise ValueError(f"Project tidak dikenal: {name}")
+    st["active"] = name
+    write_studio(st)
+    return projects_info()
+
+
+def open_project_folder(name: str, root: str) -> dict:
+    rp = Path(root).resolve()
+    if not rp.exists() or not rp.is_dir():
+        raise ValueError(f"Folder tidak ditemukan: {root}")
+    st = read_studio()
+    st.setdefault("external", {})[name] = str(rp)
+    if not st.get("active"):
+        st["active"] = name
+    write_studio(st)
+    return projects_info()
+
+
+def set_last_test(project: str, test_id: str, test: str) -> None:
+    st = read_studio()
+    if not project:
+        return
+    st.setdefault("last_test", {})[project] = {"id": test_id, "test": test}
+    write_studio(st)
+
+
+def _suite_node(path: Path, tests_root: Path) -> dict:
+    rel = path.relative_to(tests_root).as_posix()
+    tests = []
+    try:
+        model = get_model(str(path))
+        for section in model.sections:
+            if type(section).__name__ != "TestCaseSection":
+                continue
+            for n in section.body:
+                if type(n).__name__ != "TestCase":
+                    continue
+                tags = []
+                for ch in n.body:
+                    if type(ch).__name__ == "Tags":
+                        tags = [t.value for t in ch.get_tokens(Token.ARGUMENT)]
+                tests.append({"name": n.name, "tags": tags})
+    except Exception:
+        pass
+    return {"kind": "suite", "name": path.name, "path": rel, "tests": tests}
+
+
+def _walk_tree(folder: Path, tests_root: Path) -> list:
+    nodes = []
+    for p in sorted(folder.iterdir(), key=lambda x: (x.is_file(), x.name.lower())):
+        if p.is_dir():
+            if p.name == "__pycache__":
+                continue
+            nodes.append({"kind": "folder", "name": p.name, "path": p.relative_to(tests_root).as_posix(), "children": _walk_tree(p, tests_root)})
+        elif p.suffix == ".robot" and p.name != "__init__.robot":
+            nodes.append(_suite_node(p, tests_root))
+    return nodes
+
+
+def build_tree(project: str) -> dict:
+    troot = project_tests_root(project)
+    pdir = troot / project
+    nodes = _walk_tree(pdir, troot) if pdir.exists() else []
+    root_files = []
+    if troot.exists():
+        root_files = [_suite_node(p, troot) for p in sorted(troot.glob("*.robot")) if p.name != "__init__.robot" and not p.name.startswith("_")]
+    return {
+        "project": project,
+        "external": project in (read_studio().get("external") or {}),
+        "root": str(project_root(project)),
+        "nodes": nodes,
+        "root_files": root_files,
+    }
+
+
+def _write_like(path: Path, text: str) -> None:
+    orig = path.read_bytes()
+    eol = b"\r\n" if b"\r\n" in orig else b"\n"
+    data = text.replace("\r\n", "\n").replace("\n", eol.decode()).encode("utf-8")
+    if orig.startswith(BOM):
+        data = BOM + data
+    path.write_bytes(data)
+
+
+def _fix_import_prefixes(path: Path, tests_root: Path) -> None:
+    depth = len(path.parent.relative_to(tests_root).parts)
+    prefix = "../" * depth
+    text = path.read_text(encoding="utf-8-sig")
+    new = re.sub(r"(?:\.\./)*(?=resources/)", prefix, text)
+    new = re.sub(r"(?:\.\./)*(?=env/loader\.py)", prefix, new)
+    if new != text:
+        _write_like(path, new)
+
+
+def _test_span_lines(text_lines: list, model, test) -> tuple:
+    start = test.lineno - 1
+    end = len(text_lines)
+    section = getattr(test, "parent", None)
+    if section is not None and test in section.body:
+        idx = section.body.index(test)
+        if idx + 1 < len(section.body):
+            end = getattr(section.body[idx + 1], "lineno", end) - 1
+        else:
+            for i, sec in enumerate(model.sections):
+                if sec is section and i + 1 < len(model.sections):
+                    end = model.sections[i + 1].lineno - 1
+                    break
+    return start, end
+
+
+def explorer_op(project: str, op: str, rel: str = "", **kw) -> dict:
+    troot = project_tests_root(project)
+    if op == "mkdir":
+        target = _proj_guard(rel, project)
+        target.mkdir(parents=True, exist_ok=True)
+        return {"ok": True, "path": target.relative_to(troot).as_posix()}
+    if op == "create_suite":
+        base = rel if rel.endswith(".robot") else rel + ".robot"
+        target = _proj_guard(base, project)
+        if target.exists():
+            raise ValueError(f"File sudah ada: {target.name}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        depth = len(target.parent.relative_to(troot).parts)
+        prefix = "../" * depth
+        content = (
+            "*** Settings ***\n"
+            "Documentation    Dibuat dengan OneFlow Studio.\n"
+            f"Resource    {prefix}resources/kartu.resource\n\n"
+            "*** Test Cases ***\n"
+            f"{kw.get('test_name') or 'Test Baru'}\n"
+            "    [Documentation]    Kerangka awal - lengkapi kartu di builder.\n"
+        )
+        target.write_text(content, encoding="utf-8")
+        return {"ok": True, "path": target.relative_to(troot).as_posix()}
+    if op == "rename":
+        target = _proj_guard(rel, project)
+        new_name = (kw.get("new_name") or "").strip()
+        if not new_name:
+            raise ValueError("Nama baru kosong")
+        new_target = target.parent / new_name
+        if new_target.exists():
+            raise ValueError(f"Sudah ada: {new_name}")
+        target.rename(new_target)
+        if new_target.is_dir():
+            for f in new_target.rglob("*.robot"):
+                _fix_import_prefixes(f, troot)
+        elif new_target.suffix == ".robot":
+            _fix_import_prefixes(new_target, troot)
+        return {"ok": True, "path": new_target.relative_to(troot).as_posix()}
+    if op == "duplicate":
+        target = _proj_guard(rel, project)
+        stem, suf = (target.stem, target.suffix) if target.is_file() else (target.name, "")
+        n = 1
+        while True:
+            new_name = f"{stem} copy{suf}" if n == 1 else f"{stem} copy {n}{suf}"
+            cand = target.parent / new_name
+            if not cand.exists():
+                break
+            n += 1
+        if target.is_dir():
+            shutil.copytree(target, cand)
+            for f in cand.rglob("*.robot"):
+                _fix_import_prefixes(f, troot)
+        else:
+            shutil.copy2(target, cand)
+        return {"ok": True, "path": cand.relative_to(troot).as_posix()}
+    if op == "delete":
+        target = _proj_guard(rel, project)
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        return {"ok": True}
+    if op == "move":
+        target = _proj_guard(rel, project)
+        dest = _proj_guard((kw.get("dest") or project) + "/" + target.name, project).parent
+        dest.mkdir(parents=True, exist_ok=True)
+        new_target = dest / target.name
+        if new_target.exists():
+            raise ValueError(f"Sudah ada di tujuan: {target.name}")
+        shutil.move(str(target), str(new_target))
+        if new_target.is_dir():
+            for f in new_target.rglob("*.robot"):
+                _fix_import_prefixes(f, troot)
+        elif new_target.suffix == ".robot":
+            _fix_import_prefixes(new_target, troot)
+        return {"ok": True, "path": new_target.relative_to(troot).as_posix()}
+    if op == "tc_add":
+        target = _proj_guard(rel, project)
+        name = kw.get("test_name") or "Test Baru"
+        text = target.read_text(encoding="utf-8-sig")
+        if "*** Test Cases ***" not in text:
+            text = text.rstrip() + "\n\n*** Test Cases ***\n"
+        text = text.rstrip() + f"\n\n{name}\n    [Documentation]    Kerangka awal - lengkapi kartu di builder.\n"
+        _write_like(target, text)
+        return {"ok": True}
+    if op == "tc_rename":
+        target = _proj_guard(rel, project)
+        orig = target.read_bytes()
+        model = get_model(str(target))
+        test = _find_test(model, kw.get("test") or "")
+        name = (kw.get("new_name") or "").strip()
+        if not name:
+            raise ValueError("Nama test baru kosong")
+        test.header.tokens[0].value = name
+        _save_model(rel, model, orig)
+        return {"ok": True}
+    if op == "tc_delete":
+        target = _proj_guard(rel, project)
+        orig = target.read_bytes()
+        model = get_model(str(target))
+        test = _find_test(model, kw.get("test") or "")
+        for section in model.sections:
+            if type(section).__name__ == "TestCaseSection" and test in section.body:
+                section.body.remove(test)
+                break
+        _save_model(rel, model, orig)
+        return {"ok": True}
+    if op == "tc_duplicate":
+        target = _proj_guard(rel, project)
+        text_lines = target.read_text(encoding="utf-8-sig").splitlines()
+        model = get_model(str(target))
+        test = _find_test(model, kw.get("test") or "")
+        start, end = _test_span_lines(text_lines, model, test)
+        name = (kw.get("new_name") or (test.name + " copy")).strip()
+        block = list(text_lines[start:end])
+        while block and not block[-1].strip():
+            block.pop()
+        if block:
+            block[0] = name
+        new_lines = text_lines[:end] + [""] + block + text_lines[end:]
+        _write_like(target, "\n".join(new_lines) + "\n")
+        return {"ok": True}
+    raise ValueError(f"Operasi explorer tidak dikenal: {op}")

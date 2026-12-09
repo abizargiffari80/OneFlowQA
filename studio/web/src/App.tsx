@@ -14,7 +14,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { KartuItem, KartuTemplate } from "./kartu";
 import { ApiError, api } from "./kartu";
 import type { LabelMap } from "./labels";
-import type { EnvData } from "./kartu";
+import type { EnvData, ProjectsInfo, TreeData } from "./kartu";
 import EnvironmentScreen from "./components/EnvironmentScreen";
 import StartScreen from "./components/StartScreen";
 import KartuCard from "./components/KartuCard";
@@ -89,7 +89,9 @@ export default function App() {
   const [siap, setSiap] = useState(false);
   const [templates, setTemplates] = useState<Record<string, KartuTemplate>>({});
   const [kwArgs, setKwArgs] = useState<Record<string, string[]>>({});
-  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [projectsInfo, setProjectsInfo] = useState<ProjectsInfo | null>(null);
+  const [activeProject, setActiveProject] = useState("");
+  const [tree, setTree] = useState<TreeData | null>(null);
   const [labels, setLabels] = useState<LabelMap>({});
 
   const [fileId, setFileId] = useState<string | null>(null);
@@ -120,21 +122,36 @@ export default function App() {
     document.documentElement.classList.toggle("dark", tema === "gelap");
   }, [tema]);
 
+  const muatProject = useCallback(async (proj: string) => {
+    const [t, lb, envs, tr] = await Promise.all([api.templates(), api.labels(proj), api.environments(proj), api.tree(proj)]);
+    setTemplates(t.templates);
+    setLabels(lb);
+    setEnvData(envs);
+    setTree(tr);
+  }, []);
+
+  const refreshTree = useCallback(async () => {
+    if (!activeProject) return;
+    try {
+      setTree(await api.tree(activeProject));
+    } catch {
+      /* biarkan */
+    }
+  }, [activeProject]);
+
   useEffect(() => {
     api
       .ambilSesi()
-      .then(() =>
-        Promise.all([api.templates(), api.daftarFile(), api.labels("examples"), api.environments("examples")]),
-      )
-      .then(([t, fl, lb, envs]) => {
-        setTemplates(t.templates);
-        setFiles(fl);
-        setLabels(lb);
-        setEnvData(envs);
+      .then(() => api.projects())
+      .then(async (pi) => {
+        setProjectsInfo(pi);
+        const proj = pi.active || pi.projects[0]?.name || "examples";
+        setActiveProject(proj);
+        await muatProject(proj);
         setSiap(true);
       })
       .catch((e: Error) => setError(`Gagal memuat studio: ${e.message}`));
-  }, []);
+  }, [muatProject]);
 
   const terapkan = useCallback(
     (data: Awaited<ReturnType<typeof api.muat>>, id: string, test: string, resetSelection: boolean) => {
@@ -188,10 +205,11 @@ export default function App() {
       if (!nama) return;
       const bersih = nama.trim().replace(/[^A-Za-z0-9_.-]/g, "_").replace(/^_+/, "");
       if (!bersih) return;
-      const id = bersih.endsWith(".robot") ? bersih : `${bersih}.robot`;
+      const dasar = bersih.endsWith(".robot") ? bersih : `${bersih}.robot`;
+      const id = activeProject ? `${activeProject}/${dasar}` : dasar;
       try {
         await api.buatFile(id, template);
-        setFiles(await api.daftarFile());
+        await refreshTree();
         const data = await api.muat(id, "Test Baru");
         setLayar("builder");
         setTab("visual");
@@ -202,33 +220,65 @@ export default function App() {
         setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [terapkan],
+    [terapkan, activeProject, refreshTree],
   );
 
   const bukaFile = useCallback(
-    async (id: string) => {
+    async (id: string, test?: string) => {
       try {
         const data = await api.muat(id, "");
-        const test = data.tests[0] ?? "";
+        const t = test ?? data.tests[0] ?? "";
         setLayar("builder");
         setTab("visual");
         setStatus("");
-        if (test) await muat(id, test);
+        if (t) await muat(id, t);
         else terapkan(data, id, "", true);
+        void api.setLastTest(activeProject, id, t);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [muat, terapkan],
+    [muat, terapkan, activeProject],
   );
 
   const kembali = () => {
     if (adaDraft && !window.confirm("Ada perubahan di tab Code yang belum disimpan. Tetap kembali?")) return;
-    void api.daftarFile().then(setFiles);
+    void refreshTree();
     setLayar("awal");
     setStatus("");
     setError("");
   };
+
+  const gantiProject = useCallback(
+    async (name: string) => {
+      setActiveProject(name);
+      setLayar("awal");
+      try {
+        const pi = await api.setActiveProject(name);
+        setProjectsInfo(pi);
+        await muatProject(name);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [muatProject],
+  );
+
+  const bukaFolderProject = useCallback(async () => {
+    const name = window.prompt("Nama project:", "project_baru");
+    if (!name) return;
+    const root = window.prompt("Path folder project (di luar repo):", "C:\\path\\ke\\project");
+    if (!root) return;
+    try {
+      const pi = await api.openProject(name, root);
+      setProjectsInfo(pi);
+      setActiveProject(name);
+      setLayar("awal");
+      await muatProject(name);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [muatProject]);
 
   const jalankan = useCallback(
     async (op: (force: boolean) => Promise<unknown>, deskripsi: string) => {
@@ -386,6 +436,25 @@ export default function App() {
               {error}
             </span>
           )}
+          {siap && projectsInfo && (
+            <>
+              <select
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12.5px] dark:border-[#2a2f3a] dark:bg-[#171a21] dark:text-[#c9d0da]"
+                value={activeProject}
+                onChange={(e) => void gantiProject(e.target.value)}
+                title="Project aktif"
+              >
+                {projectsInfo.projects.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}{p.external ? " (eksternal)" : ""}
+                  </option>
+                ))}
+              </select>
+              <button className={tombolHeader} onClick={() => void bukaFolderProject()} title="Buka project dari folder di luar repo">
+                Open project folder
+              </button>
+            </>
+          )}
           {siap && (
             <button className={tombolHeader} onClick={() => setLayar("env")} title="Pengaturan environment">
               Environment: <span className="font-semibold">{envData?.active || "(belum diatur)"}</span>
@@ -423,12 +492,19 @@ export default function App() {
         <div className="flex h-[60vh] items-center justify-center text-sm text-slate-400">{error || "Menyiapkan studio…"}</div>
       ) : layar === "env" && envData ? (
         <EnvironmentScreen
-          project="examples"
+          project={activeProject}
           data={envData}
           onSaved={(d) => setEnvData(d)}
         />
       ) : layar === "awal" ? (
-        <StartScreen files={files} onPilih={buatDanBuka} onBuka={bukaFile} />
+        <StartScreen
+          project={activeProject}
+          lastTest={projectsInfo?.last_test?.[activeProject]}
+          tree={tree}
+          onPilih={buatDanBuka}
+          onOpen={bukaFile}
+          onRefresh={() => void refreshTree()}
+        />
       ) : (
         <div className="mx-auto grid w-full max-w-6xl gap-6 px-3 pt-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:px-6">
           {/* Kanvas */}

@@ -7,7 +7,7 @@ const API = "http://127.0.0.1:8766";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..", "..");
 const SHOTS = path.resolve(HERE, "..", "e2e-shots");
-const ID = "e2e_17.robot";
+const ID = "e2e_17card.robot";
 
 fs.mkdirSync(SHOTS, { recursive: true });
 const filePath = (id: string) => path.join(REPO, "tests", id.replace("/", path.sep));
@@ -46,7 +46,7 @@ test.describe("1.7 kartu lengkap", () => {
 
   test("chips dari Environment aktif; secret hanya di kolom password; alamat tidak terisi sendiri", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: /e2e_17\.robot/ }).click();
+    await page.getByRole("button", { name: /e2e_17card\.robot/ }).click();
     await expect(page.getByTestId("kartu")).toHaveCount(2);
 
     // --- Kartu 1: Login ke API ---
@@ -110,7 +110,7 @@ test.describe("1.7 kartu lengkap", () => {
   });
 
   test("kartu Kirim permintaan API: tab lengkap + isi tersimpan (A4)", async ({ page }) => {
-    const id = "e2e_17_api.robot";
+    const id = "e2e_a4req.robot";
     const ctx = await pwRequest.newContext();
     const headers = { ...(await session(ctx)), "Content-Type": "application/json" };
     if (fs.existsSync(filePath(id))) fs.unlinkSync(filePath(id));
@@ -134,7 +134,7 @@ test.describe("1.7 kartu lengkap", () => {
     await ctx.dispose();
 
     await page.goto("/");
-    await page.getByRole("button", { name: new RegExp("e2e_17_api\\.robot") }).click();
+    await page.getByRole("button", { name: new RegExp("e2e_a4req\\.robot") }).click();
     await page.getByTestId("kartu").first().click();
     // Method + URL selalu di atas; tab di bawah (tanpa tab "Permintaan")
     for (const t of ["Params", "Header", "Auth", "Body", "Extract", "Assert Response"]) {
@@ -150,7 +150,7 @@ test.describe("1.7 kartu lengkap", () => {
   });
 
   test("B1/B2: Method+URL tetap di atas, tab berangka, Header tidak auto-terisi, tanpa @cfg/@chip", async ({ page }) => {
-    const id = "e2e_17_api2.robot";
+    const id = "e2e_b12req.robot";
     const ctx = await pwRequest.newContext();
     const headers = { ...(await session(ctx)), "Content-Type": "application/json" };
     if (fs.existsSync(filePath(id))) fs.unlinkSync(filePath(id));
@@ -171,7 +171,7 @@ test.describe("1.7 kartu lengkap", () => {
     await ctx.dispose();
 
     await page.goto("/");
-    await page.getByRole("button", { name: new RegExp("e2e_17_api2\\.robot") }).click();
+    await page.getByRole("button", { name: new RegExp("e2e_b12req\\.robot") }).click();
     await page.getByTestId("kartu").first().click();
     const aside = page.locator("aside");
 

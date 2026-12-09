@@ -76,7 +76,7 @@ test.describe("layout responsif", () => {
 
 // ---------------------------------------------------------------- ALUR PEMULA
 test.describe("alur pemula", () => {
-  const ID = "e2e_beginner.robot";
+  const ID = "examples/e2e_beginner.robot";
   test.afterAll(() => {
     if (fs.existsSync(filePath(ID))) fs.unlinkSync(filePath(ID));
   });

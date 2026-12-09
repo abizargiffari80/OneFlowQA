@@ -45,6 +45,9 @@ Telematics/
 *.tsbuildinfo
 results/_gen*/
 
+# ===== Config studio (per-mesin: project aktif, path eksternal, test terakhir) =====
+projects/_studio.json
+
 # ===== Playwright artifacts =====
 studio/web/test-results/
 studio/web/playwright-report/

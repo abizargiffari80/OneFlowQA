@@ -347,3 +347,81 @@ class EnvironmentsBody(BaseModel):
 @app.put("/api/environments/{project}")
 def put_environments(project: str, body: EnvironmentsBody) -> dict:
     return rf.save_environments(project, body.active, body.environments)
+
+
+# --- Tahap A5: Project & Test explorer --------------------------------------
+
+@app.get("/api/projects")
+def get_projects() -> dict:
+    return rf.projects_info()
+
+
+class ActiveProjectBody(BaseModel):
+    project: str = ""
+
+
+@app.post("/api/projects/active")
+def set_active_project(body: ActiveProjectBody) -> dict:
+    try:
+        return rf.set_active_project(body.project)
+    except (ValueError, FileNotFoundError) as err:
+        raise _err(err) from err
+
+
+class OpenProjectBody(BaseModel):
+    name: str
+    root: str
+
+
+@app.post("/api/projects/open")
+def open_project(body: OpenProjectBody) -> dict:
+    try:
+        return rf.open_project_folder(body.name, body.root)
+    except (ValueError, FileNotFoundError) as err:
+        raise _err(err) from err
+
+
+@app.get("/api/tree/{project}")
+def get_tree(project: str) -> dict:
+    try:
+        return rf.build_tree(project)
+    except (ValueError, FileNotFoundError) as err:
+        raise _err(err) from err
+
+
+class LastTestBody(BaseModel):
+    project: str
+    id: str
+    test: str = ""
+
+
+@app.post("/api/projects/last-test")
+def set_last_test(body: LastTestBody) -> dict:
+    rf.set_last_test(body.project, body.id, body.test)
+    return {"ok": True}
+
+
+class ExplorerBody(BaseModel):
+    project: str
+    op: str
+    rel: str = ""
+    new_name: str = ""
+    dest: str = ""
+    test: str = ""
+    test_name: str = ""
+
+
+@app.post("/api/explorer/op")
+def explorer_op(body: ExplorerBody) -> dict:
+    try:
+        return rf.explorer_op(
+            body.project,
+            body.op,
+            body.rel,
+            new_name=body.new_name,
+            dest=body.dest,
+            test=body.test,
+            test_name=body.test_name,
+        )
+    except (ValueError, FileNotFoundError) as err:
+        raise _err(err) from err
