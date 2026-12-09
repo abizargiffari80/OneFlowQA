@@ -136,14 +136,83 @@ test.describe("1.7 kartu lengkap", () => {
     await page.goto("/");
     await page.getByRole("button", { name: new RegExp("e2e_17_api\\.robot") }).click();
     await page.getByTestId("kartu").first().click();
-    for (const t of ["Permintaan", "Params", "Header", "Auth", "Body", "Extract", "Assert Response"]) {
-      await expect(page.locator("aside").getByRole("button", { name: t, exact: true })).toBeVisible();
+    // Method + URL selalu di atas; tab di bawah (tanpa tab "Permintaan")
+    for (const t of ["Params", "Header", "Auth", "Body", "Extract", "Assert Response"]) {
+      await expect(page.locator("aside").getByRole("button", { name: new RegExp("^" + t) })).toBeVisible();
     }
     // tab Params menampilkan baris q
-    await page.locator("aside").getByRole("button", { name: "Params", exact: true }).click();
-    await expect(page.locator("aside input").first()).toHaveValue("q");
+    await page.locator("aside").getByRole("button", { name: /^Params/ }).click();
+    await expect(page.locator("aside").getByPlaceholder("nama").first()).toHaveValue("q");
+    await expect(page.locator("aside").getByPlaceholder("nilai").first()).toHaveValue("x");
     await page.screenshot({ path: path.join(SHOTS, "17-api-request.png") });
 
     if (fs.existsSync(filePath(id))) fs.unlinkSync(filePath(id));
+  });
+
+  test("B1/B2: Method+URL tetap di atas, tab berangka, Header tidak auto-terisi, tanpa @cfg/@chip", async ({ page }) => {
+    const id = "e2e_17_api2.robot";
+    const ctx = await pwRequest.newContext();
+    const headers = { ...(await session(ctx)), "Content-Type": "application/json" };
+    if (fs.existsSync(filePath(id))) fs.unlinkSync(filePath(id));
+    await ctx.post(`${API}/api/tests/create`, { headers, data: { id, template: "kosong" } });
+    const cfg = {
+      method: "POST",
+      url: "@cfg:alamat_server",
+      path: "/orders",
+      timeout: "15s",
+      params: [{ k: "q", v: "@cfg:email_uji" }],
+      headers: [],
+      auth: { type: "none" },
+      body: { type: "none", text: "" },
+      extract: [],
+      assert: { status: "201", contains: "" },
+    };
+    await ctx.post(`${API}/api/tests/${id}/kartu`, { headers, data: { test: "Test Baru", after_item: -1, template: "api-request", fields: { cfg: JSON.stringify(cfg) } } });
+    await ctx.dispose();
+
+    await page.goto("/");
+    await page.getByRole("button", { name: new RegExp("e2e_17_api2\\.robot") }).click();
+    await page.getByTestId("kartu").first().click();
+    const aside = page.locator("aside");
+
+    // Method + URL selalu terlihat di atas (pola Postman)
+    await expect(aside.getByText("URL", { exact: true })).toBeVisible();
+    await expect(aside.getByRole("button", { name: "POST", exact: true })).toBeVisible();
+
+    // tab dengan angka bila terisi
+    await expect(aside.getByRole("button", { name: "Params (1)", exact: true })).toBeVisible();
+    await expect(aside.getByRole("button", { name: "Assert Response (1)", exact: true })).toBeVisible();
+    await expect(aside.getByRole("button", { name: "Header", exact: true })).toBeVisible();
+
+    // @cfg / @chip tidak boleh tampil di UI mana pun
+    const teks = await page.locator("body").innerText();
+    expect(teks).not.toContain("@cfg");
+    expect(teks).not.toContain("@chip");
+
+    // Header TIDAK auto-terisi: buka tab Header -> 0 baris
+    await aside.getByRole("button", { name: "Header", exact: true }).click();
+    await expect(aside.getByPlaceholder("nama")).toHaveCount(0);
+    await expect(aside.getByText("Tambah baris untuk menyisipkan variable.")).toBeVisible();
+    await page.screenshot({ path: path.join(SHOTS, "17-api-header-kosong.png") });
+
+    if (fs.existsSync(filePath(id))) fs.unlinkSync(filePath(id));
+  });
+
+  test("B3: nama argumen dari Libdoc + 'Simpan ke variabel' tanpa ${ }", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /examples\/api_genericity\.robot/ }).click();
+    await expect(page.getByTestId("kartu").first()).toBeVisible();
+
+    // Should Be Equal -> nama argumen asli: first, second (bukan arg1/arg2)
+    await page.getByTestId("kartu").filter({ hasText: "Should Be Equal" }).first().click();
+    await expect(page.locator("aside")).toContainText("first");
+    await expect(page.locator("aside")).toContainText("second");
+    await expect(page.locator("aside")).not.toContainText("Argumen 1");
+
+    // Create Dictionary (${body}=) -> "Simpan ke variabel" tampil tanpa ${ }
+    await page.getByTestId("kartu").filter({ hasText: "Create Dictionary" }).first().click();
+    const assign = page.locator("aside label").filter({ hasText: "Simpan ke variabel" }).locator("input");
+    await expect(assign).toHaveValue("body");
+    await page.screenshot({ path: path.join(SHOTS, "17-arg-names.png") });
   });
 });

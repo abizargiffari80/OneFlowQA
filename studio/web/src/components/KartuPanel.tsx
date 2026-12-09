@@ -15,6 +15,10 @@ export interface EnvVar {
   type: "default" | "secret";
 }
 
+/** `${hasil}` / `@{hasil}` -> `hasil` (tampilan "Simpan ke variabel" tanpa ${ }). */
+const lepasVar = (a: string) => a.replace(/^[@$]\{(.*)\}$/, "$1");
+const bungkusVar = (v: string) => (/^[@$]\{/.test(v) ? v : `\${${v}}`);
+
 /** Hasil langkah sebelumnya (bukan rahasia). */
 function chipLangkah(items: KartuItem[], posSaya: number): Chip[] {
   const chips: Chip[] = [];
@@ -62,6 +66,7 @@ export default function KartuPanel({
   item,
   items,
   envVars,
+  kwArgs,
   labels,
   onChange,
   onNaikkan,
@@ -73,6 +78,7 @@ export default function KartuPanel({
   item: KartuItem | null;
   items: KartuItem[];
   envVars: EnvVar[];
+  kwArgs: Record<string, string[]>;
   labels: LabelMap;
   onChange: (next: KartuItem) => void;
   onNaikkan: () => void;
@@ -139,8 +145,8 @@ export default function KartuPanel({
             <span className="text-[13px] font-medium text-slate-700 dark:text-[#c9d0da]">Simpan ke variabel</span>
             <input
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[13px] dark:border-[#2a2f3a] dark:bg-[#0f1115] dark:text-[#e6e9ef]"
-              value={(item.assign ?? []).join(" ")}
-              onChange={(e) => onChange({ ...item, assign: e.target.value.split(/\s+/).filter(Boolean) })}
+              value={(item.assign ?? []).map(lepasVar).join(" ")}
+              onChange={(e) => onChange({ ...item, assign: e.target.value.split(/\s+/).filter(Boolean).map(bungkusVar) })}
             />
           </label>
         )}
@@ -290,6 +296,68 @@ export default function KartuPanel({
       </label>
     );
   };
+
+  if (item.template === "keyword") {
+    const f = item.fields ?? {};
+    const setF = (k: string, v: string) => onChange({ ...item, fields: { ...f, [k]: v } });
+    const kw = (f.keyword ?? "").trim();
+    const names = kwArgs[kw.toLowerCase()] ?? [];
+    const argsArr = (f.args_csv ?? "").split(",").map((s) => s.trim());
+    const setArg = (i: number, v: string) => {
+      const next = [...argsArr];
+      next[i] = v;
+      setF("args_csv", next.map((x) => x ?? "").join(", "));
+    };
+    return (
+      <div className="space-y-4 p-4">
+        <Judul>Langkah {nomor}: Keyword bebas (lanjutan)</Judul>
+        <label className="block space-y-1">
+          <span className="text-[13px] font-medium text-slate-700 dark:text-[#c9d0da]">Nama keyword</span>
+          <input
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[13px] dark:border-[#2a2f3a] dark:bg-[#0f1115] dark:text-[#e6e9ef]"
+            value={f.keyword ?? ""}
+            onChange={(e) => setF("keyword", e.target.value)}
+          />
+        </label>
+        <div className="space-y-1">
+          <span className="text-[13px] font-medium text-slate-700 dark:text-[#c9d0da]">Argumen</span>
+          {names.length === 0 ? (
+            <>
+              <input
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[12.5px] dark:border-[#2a2f3a] dark:bg-[#0f1115] dark:text-[#e6e9ef]"
+                placeholder="halo, dunia"
+                value={f.args_csv ?? ""}
+                onChange={(e) => setF("args_csv", e.target.value)}
+              />
+              <p className="text-[12px] text-slate-400 dark:text-[#6b7280]">Nama argumen belum dikenali dari Libdoc — pisahkan dengan koma.</p>
+            </>
+          ) : (
+            names.map((n, i) => (
+              <label key={i} className="block space-y-0.5">
+                <span className="text-[11px] text-slate-400 dark:text-[#6b7280]">{n}</span>
+                <input
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-mono text-[12.5px] dark:border-[#2a2f3a] dark:bg-[#0f1115] dark:text-[#e6e9ef]"
+                  value={argsArr[i] ?? ""}
+                  onChange={(e) => setArg(i, e.target.value)}
+                />
+              </label>
+            ))
+          )}
+        </div>
+        <label className="block space-y-1">
+          <span className="text-[13px] font-medium text-slate-700 dark:text-[#c9d0da]">Simpan ke variabel</span>
+          <input
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[13px] dark:border-[#2a2f3a] dark:bg-[#0f1115] dark:text-[#e6e9ef]"
+            placeholder="hasil"
+            value={lepasVar(f.assign ?? "")}
+            onChange={(e) => setF("assign", e.target.value.trim() ? bungkusVar(e.target.value.trim()) : "")}
+          />
+        </label>
+        {aksi}
+        {item.disabled && <p className="text-[12px] text-slate-400 dark:text-[#6b7280]">Kartu ini dilewati (nonaktif).</p>}
+      </div>
+    );
+  }
 
   if (item.template === "api-request") {
     return (

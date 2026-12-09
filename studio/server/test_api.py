@@ -541,6 +541,29 @@ def test_api_request_belum_lengkap_simpan_draf(client):
     assert card["perlu_diisi"] is True
 
 
+def test_nama_argumen_libdoc(client):
+    """Item B3: nama argumen asli dari Libdoc, bukan arg1/arg2/items."""
+    c, _ = client
+    data = c.get("/api/tests/demo/fixture.robot?test=Test%20Pertama").json()
+    row = next(r for r in data["items"] if r.get("keyword") == "Should Be Equal")
+    assert row["arg_names"][:2] == ["first", "second"]
+    assert not any(a.lower().startswith("arg") for a in row["arg_names"])
+    # varargs (**items) -> 'Nilai N', bukan 'items'/'argN'
+    c.post("/api/tests/demo/fixture.robot/steps/add", json={"test": "Test Kedua", "after_index": -1, "keyword": "Create Dictionary", "args": ["a=1", "b=2"]})
+    data = c.get("/api/tests/demo/fixture.robot?test=Test%20Kedua").json()
+    cd = next(r for r in data["items"] if r.get("keyword") == "Create Dictionary")
+    assert cd["arg_names"] == ["Nilai 1", "Nilai 2"]
+
+
+def test_resolve_tampilan_kurung_kurawal():
+    """Item B2: `{{nama}}` dari panel -> `${nama}` di file; @chip/@cfg tetap didukung."""
+    import kartu
+
+    assert kartu.resolve_value("{{alamat_server}}/orders", {}, {}) == "${alamat_server}/orders"
+    assert kartu.resolve_value("@chip:1/x", {1: "token"}, {}) == "${token}/x"
+    assert kartu.resolve_value("@cfg:email_uji", {}, {}) == "${email_uji}"
+
+
 def test_eol_bom_dipertahankan_oleh_operasi(client):
     import robot_files as rf_mod
 

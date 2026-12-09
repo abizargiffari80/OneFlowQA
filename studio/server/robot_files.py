@@ -502,26 +502,48 @@ def _test_groups(model, test, file_lines: list[str]) -> list[dict]:
     return groups
 
 
-def _libdoc_map() -> dict[str, dict]:
-    """Peta nama-keyword(lower) -> {args, doc} dari library umum (best-effort)."""
+def _libdoc_map(extra: list[str] | None = None) -> dict[str, dict]:
+    """Peta nama-keyword(lower) -> {args, vararg, doc} dari library umum + extras (best-effort)."""
     from robot.libdoc import LibraryDocumentation
 
     hasil: dict[str, dict] = {}
-    for nama in ("BuiltIn", "Collections", "String", "OperatingSystem", "DateTime"):
+    sources = ["BuiltIn", "Collections", "String", "OperatingSystem", "DateTime", "Process"]
+    sources += list(extra or [])
+    for nama in sources:
         try:
             lib = LibraryDocumentation(nama)
         except Exception:
             continue
         for kw in lib.keywords:
-            args = []
+            args: list[str] = []
+            vararg = False
             for a in kw.args:
-                nama = getattr(a, "name", None) or str(a).split(":")[0].split("=")[0]
-                args.append(str(nama).strip().lstrip("*"))
-            hasil[kw.name.lower()] = {
-                "args": args,
-                "doc": (kw.doc or "").split("\n")[0][:160],
-            }
+                kind = str(getattr(a, "kind", ""))
+                nm = str(getattr(a, "name", "") or "").strip()
+                if "VAR_" in kind:
+                    vararg = vararg or kind == "VAR_POSITIONAL"
+                    args.append("Nilai")
+                else:
+                    args.append(nm)
+            hasil.setdefault(
+                kw.name.lower(),
+                {"args": args, "vararg": vararg, "doc": (kw.doc or "").split("\n")[0][:160]},
+            )
     return hasil
+
+
+def _arg_names_untuk(meta: dict, n: int) -> list[str]:
+    """Nama argumen sesuai Libdoc; varargs jadi 'Nilai 1..n'."""
+    base = list(meta.get("args", []))
+    if n <= 0:
+        return []
+    if meta.get("vararg") and base and base[-1] == "Nilai" and n > len(base) - 1:
+        names = base[:-1] + [f"Nilai {i + 1}" for i in range(n - len(base) + 1)]
+    else:
+        names = base[:n]
+    while len(names) < n:
+        names.append(f"Argumen {len(names) + 1}")
+    return names[:n]
 
 
 def op_update_row(rel_id: str, test_name: str, item_index: int, keyword: str, args: list[str], comment: str = "", assign: list[str] | None = None, base_hash: str | None = None, force: bool = False) -> dict:
@@ -605,12 +627,14 @@ def build_items(rel_id: str, test_name: str) -> dict:
             g["disabled"] = bool(g.get("disabled"))
 
     # Perkaya baris keyword: nama argumen + doc dari Libdoc (best-effort).
-    libmap = _libdoc_map()
+    res_dir = data_root() / "resources"
+    extra = [str(res_dir / n) for n in ("SecretStore.py", "api_client.py", "examples.resource", "kartu.resource") if (res_dir / n).exists()]
+    libmap = _libdoc_map(extra)
     for g in groups:
         if g["kind"] == "row":
             kw = g.get("keyword") or ""
             meta = libmap.get(kw.lower(), {})
-            g["arg_names"] = meta.get("args", [])[: len(g.get("args") or [])]
+            g["arg_names"] = _arg_names_untuk(meta, len(g.get("args") or []))
             g["keyword_doc"] = meta.get("doc", "")
 
     return {

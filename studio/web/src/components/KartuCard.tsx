@@ -138,7 +138,10 @@ function Ringkasan({ item, labels, items }: { item: KartuItem; labels: LabelMap;
       } catch {
         c = {};
       }
-      const clean = (s: string) => s.replace(/@cfg:([A-Za-z0-9_]+)/g, "{{$1}}").replace(/@chip:(\d+)/g, "{{hasil langkah $1}}");
+      const clean = (s: string) =>
+        s
+          .replace(/@cfg:([A-Za-z0-9_]+)/g, "{{$1}}")
+          .replace(/@chip:(\d+)/g, (_m, n: string) => `{{${items.find((x) => x.no === Number(n))?.produce_var ?? "langkah_" + n}}}`);
       const m = String(c.method ?? "?").toUpperCase();
       const url = clean(String(c.url ?? "") + String(c.path ?? ""));
       return (

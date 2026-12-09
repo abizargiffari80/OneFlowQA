@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { KartuItem } from "../kartu";
-import { chipsSecret, chipsTersedia, type EnvVar } from "./KartuPanel";
+import { chipsSecret, chipsTersedia, type Chip, type EnvVar } from "./KartuPanel";
 
 type Row = { k: string; v: string };
 interface ApiCfg {
@@ -29,38 +29,14 @@ const EMPTY: ApiCfg = {
   assert: {},
 };
 
-const TABS = ["Permintaan", "Params", "Header", "Auth", "Body", "Extract", "Assert Response"] as const;
+const TABS = ["Params", "Header", "Auth", "Body", "Extract", "Assert Response"] as const;
 type Tab = (typeof TABS)[number];
 
 const METHOD = ["GET", "POST", "PUT", "PATCH", "DELETE"];
-const AUTH_LABEL: Record<string, string> = {
-  none: "Tanpa",
-  token: "Token dari login",
-  basic: "Basic",
-  apikey: "API key",
-};
+const AUTH_LABEL: Record<string, string> = { none: "Tanpa", token: "Token dari login", basic: "Basic", apikey: "API key" };
 const BODY_LABEL: Record<string, string> = { none: "Tanpa", json: "JSON", form: "Form", text: "Teks" };
 
-function ChipRow({ chips, onPick }: { chips: { nilai: string; tampil: string }[]; onPick: (v: string) => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[12px] text-slate-400 dark:text-[#6b7280]">
-      <span>Sisipkan variable:</span>
-      {chips.length === 0 && <span className="italic">belum ada variable</span>}
-      {chips.map((c) => (
-        <button
-          key={c.nilai}
-          className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[12px] text-slate-600 hover:border-blue-400 hover:text-blue-600 dark:border-[#2a2f3a] dark:bg-[#171a21] dark:text-[#c9d0da]"
-          onClick={() => onPick(c.nilai)}
-        >
-          {c.tampil}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const inputCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] dark:border-[#2a2f3a] dark:bg-[#0f1115] dark:text-[#e6e9ef]";
+const inputCls = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] dark:border-[#2a2f3a] dark:bg-[#0f1115] dark:text-[#e6e9ef]";
 const labelCls = "text-[13px] font-medium text-slate-700 dark:text-[#c9d0da]";
 const pitCls = (on: boolean) =>
   `rounded-full border px-3 py-1.5 text-[12.5px] ${
@@ -81,7 +57,6 @@ export default function ApiRequestPanel({
   onChange: (next: KartuItem) => void;
 }) {
   const nomor = item.no ?? 0;
-  const [tab, setTab] = useState<Tab>("Permintaan");
 
   const cfg: ApiCfg = (() => {
     try {
@@ -100,20 +75,44 @@ export default function ApiRequestPanel({
       return { ...EMPTY };
     }
   })();
+
+  const [tab, setTab] = useState<Tab>("Params");
   const save = (patch: Partial<ApiCfg>) =>
     onChange({ ...item, fields: { ...item.fields, cfg: JSON.stringify({ ...cfg, ...patch }) } });
+
+  // --- Tampilan manusia: @cfg/@chip TIDAK pernah tampil di UI (selalu {{nama}}).
+  const tampil = (v: string) =>
+    (v ?? "")
+      .replace(/@cfg:([A-Za-z0-9_]+)/g, "{{$1}}")
+      .replace(/@chip:(\d+)/g, (_m, n: string) => `{{${items.find((x) => x.no === Number(n))?.produce_var ?? "langkah_" + n}}}`);
+  const chipToText = (c: Chip) => {
+    if (c.jenis === "env") return `{{${c.tampil}}}`;
+    const m = c.nilai.match(/^@chip:(\d+)$/);
+    const it = m ? items.find((x) => x.no === Number(m[1])) : undefined;
+    return `{{${it?.produce_var ?? "hasil"}}}`;
+  };
 
   const chipsBiasa = chipsTersedia(items, nomor, envVars, false);
   const chipsStep = chipsTersedia(items, nomor, [], false);
   const chipsRahasia = chipsSecret(envVars);
 
-  const rowEditor = (
-    rows: Row[],
-    setRows: (r: Row[]) => void,
-    kLabel: string,
-    vLabel: string,
-    chipForValue?: { nilai: string; tampil: string }[],
-  ) => (
+  const ChipRow = ({ chips, onPick }: { chips: Chip[]; onPick: (text: string) => void }) => (
+    <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[12px] text-slate-400 dark:text-[#6b7280]">
+      <span>Sisipkan variable:</span>
+      {chips.length === 0 && <span className="italic">belum ada variable</span>}
+      {chips.map((c) => (
+        <button
+          key={c.nilai}
+          className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[12px] text-slate-600 hover:border-blue-400 hover:text-blue-600 dark:border-[#2a2f3a] dark:bg-[#171a21] dark:text-[#c9d0da]"
+          onClick={() => onPick(chipToText(c))}
+        >
+          {c.tampil}
+        </button>
+      ))}
+    </div>
+  );
+
+  const rowEditor = (rows: Row[], setRows: (r: Row[]) => void, kLabel: string, vLabel: string) => (
     <div className="space-y-1">
       <div className="grid grid-cols-[1fr_1fr_32px] gap-2 text-[11px] uppercase tracking-wide text-slate-400">
         <span>{kLabel}</span>
@@ -123,7 +122,7 @@ export default function ApiRequestPanel({
       {rows.map((r, i) => (
         <div key={i} className="grid grid-cols-[1fr_1fr_32px] items-center gap-2">
           <input className={inputCls} value={r.k} placeholder="nama" onChange={(e) => setRows(rows.map((x, j) => (i === j ? { ...x, k: e.target.value } : x)))} />
-          <input className={inputCls} value={r.v} placeholder="nilai" onChange={(e) => setRows(rows.map((x, j) => (i === j ? { ...x, v: e.target.value } : x)))} />
+          <input className={inputCls} value={tampil(r.v)} placeholder="nilai" onChange={(e) => setRows(rows.map((x, j) => (i === j ? { ...x, v: e.target.value } : x)))} />
           <button className="text-slate-400 hover:text-red-500" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
             ×
           </button>
@@ -132,9 +131,29 @@ export default function ApiRequestPanel({
       <button className="rounded-lg border border-dashed border-slate-300 px-3 py-1 text-[12px] text-slate-500 hover:border-blue-500 hover:text-blue-600 dark:border-[#3a4150] dark:text-[#9aa3b2]" onClick={() => setRows([...rows, { k: "", v: "" }])}>
         + Tambah baris
       </button>
-      {chipForValue && <ChipRow chips={chipForValue} onPick={(v) => setRows([...rows, { k: "", v }])} />}
+      {rows.length > 0 ? (
+        <ChipRow
+          chips={chipsBiasa}
+          onPick={(text) => {
+            const last = rows.length - 1;
+            setRows(rows.map((x, j) => (j === last ? { ...x, v: `${tampil(x.v)}${text}` } : x)));
+          }}
+        />
+      ) : (
+        <p className="text-[12px] text-slate-400 dark:text-[#6b7280]">Tambah baris untuk menyisipkan variable.</p>
+      )}
     </div>
   );
+
+  const hitung = (label: Tab): number => {
+    if (label === "Params") return cfg.params.filter((r) => r.k || r.v).length;
+    if (label === "Header") return cfg.headers.filter((r) => r.k || r.v).length;
+    if (label === "Extract") return cfg.extract.filter((e) => e.from || e.var).length;
+    if (label === "Auth") return cfg.auth.type !== "none" ? 1 : 0;
+    if (label === "Body") return cfg.body.type !== "none" ? 1 : 0;
+    if (label === "Assert Response") return cfg.assert.status || cfg.assert.contains ? 1 : 0;
+    return 0;
+  };
 
   return (
     <div className="space-y-3 p-4">
@@ -142,45 +161,48 @@ export default function ApiRequestPanel({
         Langkah {nomor}: Kirim permintaan API
       </h3>
 
-      <div className="flex flex-wrap gap-1.5">
-        {TABS.map((t) => (
-          <button key={t} className={pitCls(tab === t)} onClick={() => setTab(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {tab === "Permintaan" && (
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <span className={labelCls}>Method</span>
-            <div className="flex flex-wrap gap-2">
-              {METHOD.map((m) => (
-                <button key={m} className={pitCls(cfg.method === m)} onClick={() => save({ method: m })}>
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="block space-y-1">
-            <span className={labelCls}>URL (dari Environment atau tulis langsung)</span>
-            <input className={inputCls} value={cfg.url} placeholder="alamat_server" onChange={(e) => save({ url: e.target.value })} />
-            <ChipRow chips={chipsBiasa} onPick={(v) => save({ url: cfg.url + v })} />
-          </label>
+      {/* Baris tetap atas: Method + URL (mengikuti pola Postman). */}
+      <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-[#2a2f3a] dark:bg-[#171a21]/40">
+        <div className="flex flex-wrap gap-1.5">
+          {METHOD.map((m) => (
+            <button key={m} className={pitCls(cfg.method === m)} onClick={() => save({ method: m })}>
+              {m}
+            </button>
+          ))}
+        </div>
+        <label className="block space-y-1">
+          <span className={labelCls}>URL</span>
+          <input className={inputCls} value={tampil(cfg.url)} placeholder="alamat_server" onChange={(e) => save({ url: e.target.value })} />
+          <ChipRow chips={chipsBiasa} onPick={(text) => save({ url: `${tampil(cfg.url)}${text}` })} />
+        </label>
+        <div className="grid grid-cols-2 gap-2">
           <label className="block space-y-1">
             <span className={labelCls}>Path</span>
-            <input className={inputCls} value={cfg.path} placeholder="/orders/{{order_id}}" onChange={(e) => save({ path: e.target.value })} />
-            <ChipRow chips={chipsBiasa} onPick={(v) => save({ path: cfg.path + v })} />
+            <input className={inputCls} value={tampil(cfg.path)} placeholder="/orders" onChange={(e) => save({ path: e.target.value })} />
+            <ChipRow chips={chipsBiasa} onPick={(text) => save({ path: `${tampil(cfg.path)}${text}` })} />
           </label>
           <label className="block space-y-1">
             <span className={labelCls}>Timeout</span>
             <input className={inputCls} value={cfg.timeout} placeholder="10s" onChange={(e) => save({ timeout: e.target.value })} />
           </label>
         </div>
-      )}
+      </div>
 
-      {tab === "Params" && rowEditor(cfg.params, (r) => save({ params: r }), "Nama", "Nilai", chipsBiasa)}
-      {tab === "Header" && rowEditor(cfg.headers, (r) => save({ headers: r }), "Nama", "Nilai", chipsBiasa)}
+      {/* Tab tepat di bawah, dengan angka bila terisi. */}
+      <div className="flex flex-wrap gap-1.5">
+        {TABS.map((t) => {
+          const n = hitung(t);
+          return (
+            <button key={t} className={pitCls(tab === t)} onClick={() => setTab(t)}>
+              {t}
+              {n > 0 ? ` (${n})` : ""}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === "Params" && rowEditor(cfg.params, (r) => save({ params: r }), "Nama", "Nilai")}
+      {tab === "Header" && rowEditor(cfg.headers, (r) => save({ headers: r }), "Nama", "Nilai")}
 
       {tab === "Auth" && (
         <div className="space-y-3">
@@ -197,21 +219,21 @@ export default function ApiRequestPanel({
           {cfg.auth.type === "token" && (
             <label className="block space-y-1">
               <span className={labelCls}>Token (hasil langkah login)</span>
-              <input className={inputCls} value={cfg.auth.token ?? ""} placeholder="{{Token login}}" onChange={(e) => save({ auth: { ...cfg.auth, token: e.target.value } })} />
-              <ChipRow chips={chipsStep} onPick={(v) => save({ auth: { ...cfg.auth, token: v } })} />
+              <input className={inputCls} value={tampil(cfg.auth.token ?? "")} placeholder="{{token}}" onChange={(e) => save({ auth: { ...cfg.auth, token: e.target.value } })} />
+              <ChipRow chips={chipsStep} onPick={(text) => save({ auth: { ...cfg.auth, token: text } })} />
             </label>
           )}
           {cfg.auth.type === "basic" && (
             <>
               <label className="block space-y-1">
                 <span className={labelCls}>User</span>
-                <input className={inputCls} value={cfg.auth.user ?? ""} onChange={(e) => save({ auth: { ...cfg.auth, user: e.target.value } })} />
-                <ChipRow chips={chipsBiasa} onPick={(v) => save({ auth: { ...cfg.auth, user: (cfg.auth.user ?? "") + v } })} />
+                <input className={inputCls} value={tampil(cfg.auth.user ?? "")} onChange={(e) => save({ auth: { ...cfg.auth, user: e.target.value } })} />
+                <ChipRow chips={chipsBiasa} onPick={(text) => save({ auth: { ...cfg.auth, user: `${tampil(cfg.auth.user ?? "")}${text}` } })} />
               </label>
               <label className="block space-y-1">
                 <span className={labelCls}>Password (dari Secret)</span>
-                <input className={inputCls} value={cfg.auth.password ?? ""} type="password" onChange={(e) => save({ auth: { ...cfg.auth, password: e.target.value } })} />
-                <ChipRow chips={chipsRahasia} onPick={(v) => save({ auth: { ...cfg.auth, password: v } })} />
+                <input className={inputCls} type="password" value={tampil(cfg.auth.password ?? "")} onChange={(e) => save({ auth: { ...cfg.auth, password: e.target.value } })} />
+                <ChipRow chips={chipsRahasia} onPick={(text) => save({ auth: { ...cfg.auth, password: text } })} />
               </label>
             </>
           )}
@@ -223,8 +245,8 @@ export default function ApiRequestPanel({
               </label>
               <label className="block space-y-1">
                 <span className={labelCls}>Nilai kunci (dari Secret)</span>
-                <input className={inputCls} value={cfg.auth.key_value ?? ""} type="password" onChange={(e) => save({ auth: { ...cfg.auth, key_value: e.target.value } })} />
-                <ChipRow chips={chipsRahasia} onPick={(v) => save({ auth: { ...cfg.auth, key_value: v } })} />
+                <input className={inputCls} type="password" value={tampil(cfg.auth.key_value ?? "")} onChange={(e) => save({ auth: { ...cfg.auth, key_value: e.target.value } })} />
+                <ChipRow chips={chipsRahasia} onPick={(text) => save({ auth: { ...cfg.auth, key_value: text } })} />
               </label>
             </>
           )}
@@ -248,11 +270,11 @@ export default function ApiRequestPanel({
               <span className={labelCls}>{cfg.body.type === "form" ? "Isi (nama=nilai&…)" : cfg.body.type === "json" ? "Isi JSON" : "Isi teks"}</span>
               <textarea
                 className={`${inputCls} min-h-[120px] font-mono`}
-                value={cfg.body.text ?? ""}
+                value={tampil(cfg.body.text ?? "")}
                 placeholder={cfg.body.type === "json" ? '{"product": "Buku"}' : cfg.body.type === "form" ? "nama=Buku&jumlah=1" : "teks bebas"}
                 onChange={(e) => save({ body: { ...cfg.body, text: e.target.value } })}
               />
-              <ChipRow chips={chipsBiasa} onPick={(v) => save({ body: { ...cfg.body, text: (cfg.body.text ?? "") + v } })} />
+              <ChipRow chips={chipsBiasa} onPick={(text) => save({ body: { ...cfg.body, text: `${tampil(cfg.body.text ?? "")}${text}` } })} />
             </label>
           )}
         </div>
@@ -260,7 +282,7 @@ export default function ApiRequestPanel({
 
       {tab === "Extract" && (
         <div className="space-y-1">
-          <p className="text-[12px] text-slate-400 dark:text-[#6b7280]">Ambil nilai dari respons ke variabel. Contoh: body.data.id, header.Location, status.</p>
+          <p className="text-[12px] text-slate-400 dark:text-[#6b7280]">Ambil nilai dari respons ke variabel. Contoh: json.data.id, header.Location, status.</p>
           {cfg.extract.map((e, i) => (
             <div key={i} className="grid grid-cols-[1fr_1fr_32px] items-center gap-2">
               <input className={inputCls} value={e.from} placeholder="json.data.id" onChange={(ev) => save({ extract: cfg.extract.map((x, j) => (i === j ? { ...x, from: ev.target.value } : x)) })} />
@@ -284,8 +306,8 @@ export default function ApiRequestPanel({
           </label>
           <label className="block space-y-1">
             <span className={labelCls}>Body harus memuat teks</span>
-            <input className={inputCls} value={cfg.assert.contains ?? ""} placeholder="CREATED" onChange={(e) => save({ assert: { ...cfg.assert, contains: e.target.value } })} />
-            <ChipRow chips={chipsBiasa} onPick={(v) => save({ assert: { ...cfg.assert, contains: (cfg.assert.contains ?? "") + v } })} />
+            <input className={inputCls} value={tampil(cfg.assert.contains ?? "")} placeholder="CREATED" onChange={(e) => save({ assert: { ...cfg.assert, contains: e.target.value } })} />
+            <ChipRow chips={chipsBiasa} onPick={(text) => save({ assert: { ...cfg.assert, contains: `${tampil(cfg.assert.contains ?? "")}${text}` } })} />
           </label>
         </div>
       )}

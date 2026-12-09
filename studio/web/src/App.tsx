@@ -88,6 +88,7 @@ export default function App() {
   const [envData, setEnvData] = useState<EnvData | null>(null);
   const [siap, setSiap] = useState(false);
   const [templates, setTemplates] = useState<Record<string, KartuTemplate>>({});
+  const [kwArgs, setKwArgs] = useState<Record<string, string[]>>({});
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
   const [labels, setLabels] = useState<LabelMap>({});
 
@@ -150,15 +151,27 @@ export default function App() {
     [],
   );
 
+  const muatKatalog = useCallback(async (id: string) => {
+    try {
+      const cat = await api.keywords(id);
+      const map: Record<string, string[]> = {};
+      for (const lib of cat) for (const kw of lib.keywords ?? []) map[kw.name.toLowerCase()] = kw.args;
+      setKwArgs(map);
+    } catch {
+      setKwArgs({});
+    }
+  }, []);
+
   const muat = useCallback(
     async (id: string, test: string) => {
       const data = await api.muat(id, test);
       terapkan(data, id, test, true);
+      void muatKatalog(id);
       undoStack.current = [];
       redoStack.current = [];
       setRiwayatVersi((v) => v + 1);
     },
-    [terapkan],
+    [terapkan, muatKatalog],
   );
 
   const muatUlang = useCallback(async () => {
@@ -544,6 +557,7 @@ export default function App() {
                 item={selectedItem}
                 items={items}
                 envVars={envVars}
+                kwArgs={kwArgs}
               labels={labels}
                 onChange={(next) => selected !== null && ubahItem(selected, next)}
                 onNaikkan={() => selected !== null && fileId && selected > 0 && void jalankan((force) => api.pindahItem(fileId, testName, selected, selected - 1, sha, force), "Naikkan")}
@@ -575,6 +589,7 @@ export default function App() {
               item={selectedItem}
               items={items}
               envVars={envVars}
+              kwArgs={kwArgs}
               labels={labels}
               onChange={(next) => selected !== null && ubahItem(selected, next)}
               onNaikkan={() => selected !== null && fileId && selected > 0 && void jalankan((force) => api.pindahItem(fileId, testName, selected, selected - 1, sha, force), "Naikkan")}

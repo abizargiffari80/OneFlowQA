@@ -133,6 +133,10 @@ export const api = {
       json<{ id: string; saved: boolean; sha256: string }>(r),
     ),
   kunciEnv: (project: string) => get(`/api/env-keys/${project}`).then((r) => json<string[]>(r)),
+  keywords: (id: string) =>
+    get(`/api/keywords/${id}`).then((r) =>
+      json<{ library: string; error?: string; keywords: { name: string; doc: string; args: string[] }[] }[]>(r),
+    ),
   labels: (project: string) => get(`/api/labels/${project}`).then((r) => json<Record<string, string>>(r)),
   environments: (project: string) => get(`/api/environments/${project}`).then((r) => json<EnvData>(r)),
   saveEnvironments: (project: string, active: string, environments: EnvItem[]) =>

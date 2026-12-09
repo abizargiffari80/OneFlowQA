@@ -178,6 +178,9 @@ def resolve_value(value: str, varmap: dict[int, str], cfg: dict[str, str]) -> st
     for key in re.findall(r"@cfg:([A-Za-z0-9_]+)", out):
         out = out.replace(f"@cfg:{key}", f"${{{key}}}")
         _ = cfg
+    # Tampilan manusia `{{nama}}` (dari panel) -> `${nama}` di file .robot.
+    for key in re.findall(r"\{\{([A-Za-z0-9_]+)\}\}", out):
+        out = out.replace("{{" + key + "}}", f"${{{key}}}")
     return out
 
 
