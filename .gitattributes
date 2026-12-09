@@ -1,0 +1,8 @@
+# Jangan ubah line ending saat checkout/commit: OneFlow menjamin round-trip
+# .robot byte-identik (EOL & BOM asli), jadi Git tidak boleh menormalisasi EOL.
+* -text
+*.png binary
+*.jpg binary
+*.apk binary
+*.docx binary
+*.pdf binary
