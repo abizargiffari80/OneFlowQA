@@ -433,6 +433,53 @@ def test_environment_simpan_dan_secret_tidak_dikembalikan(client):
     assert "x" not in envfile.read_text(encoding="utf-8-sig")
 
 
+def test_kolom_env_tidak_diisi_hasil_langkah(client):
+    """Item 1.7: kolom khusus Environment (Alamat dasar/login URL) tidak boleh
+    berisi hasil langkah; dibersihkan saat dibaca; parse tidak mengarang alamat."""
+    c, tmp = client
+    path = tmp / "tests" / "demo" / "fixture.robot"
+    # 1) draf lama berisi hasil langkah (@chip:1) -> dibaca sebagai kosong
+    path.write_text(
+        "*** Test Cases ***\n"
+        "Test Buka\n"
+        "    # kartu: buka-halaman\n"
+        '    # draf: {"base":"@chip:1","path":"","browser":""}\n',
+        encoding="utf-8",
+    )
+    items = c.get("/api/tests/demo/fixture.robot?test=Test%20Buka").json()["items"]
+    card = next(i for i in items if i.get("template") == "buka-halaman")
+    assert card["fields"]["base"] == ""  # dibersihkan, kolom kosong sampai dipilih
+
+    # 2) kartu lengkap dengan URL literal: parse-balik tidak boleh mengarang alamat
+    path.write_text(
+        "*** Test Cases ***\n"
+        "Test Buka\n"
+        "    # kartu: buka-halaman\n"
+        "    New Browser    chromium    headless=True\n"
+        "    New Page    /halo\n",
+        encoding="utf-8",
+    )
+    items = c.get("/api/tests/demo/fixture.robot?test=Test%20Buka").json()["items"]
+    card = next(i for i in items if i.get("template") == "buka-halaman")
+    assert card["fields"]["base"] == ""
+    assert card["fields"]["path"] == "/halo"
+
+
+def test_template_menandai_kolom_env(client):
+    """Item 1.7: template menandai kolom alamat/email sebagai sumber 'env'."""
+    c, _ = client
+    t = c.get("/api/templates").json()["templates"]
+
+    def sumber(tid: str, key: str):
+        return next(f for f in t[tid]["fields"] if f["key"] == key).get("sumber")
+
+    assert sumber("buka-halaman", "base") == "env"
+    assert sumber("login-api", "url") == "env"
+    assert sumber("login-api", "email") == "env"
+    # path tetap boleh memakai hasil langkah
+    assert sumber("buka-halaman", "path") is None
+
+
 def test_eol_bom_dipertahankan_oleh_operasi(client):
     import robot_files as rf_mod
 

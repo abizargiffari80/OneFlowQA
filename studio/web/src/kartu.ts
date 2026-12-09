@@ -6,6 +6,7 @@ export interface TemplateField {
   wajib: boolean;
   type: "text" | "secret-env" | "chips" | "pilihan";
   pilihan?: string[];
+  sumber?: "env" | "semua";
 }
 
 export interface KartuTemplate {

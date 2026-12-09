@@ -96,19 +96,41 @@ function Ringkasan({ item, labels, items }: { item: KartuItem; labels: LabelMap;
           Baca kolom {V(f.kolom ?? "")} dari tabel {V(f.tabel ?? "")}
         </span>
       );
-    case "buka-halaman":
+    case "buka-halaman": {
+      const b = (f.base ?? "").trim();
+      const p = (f.path ?? "").trim();
+      if (!b && !p) return <span className="text-slate-400 dark:text-[#6b7280]">Halaman belum diisi.</span>;
       return (
         <span>
-          Buka {V(f.base ?? "")}
-          {V(f.path ?? "")}
+          Buka {b ? V(f.base) : <span className="text-slate-400 dark:text-[#6b7280]">(alamat belum dipilih)</span>}
+          {p ? V(f.path) : ""}
         </span>
       );
-    case "cek-hasil":
+    }
+    case "cek-hasil": {
+      const a = (f.nilai_a ?? "").trim();
+      const b = (f.nilai_b ?? "").trim();
+      if (!a && !b) return <span className="text-slate-400 dark:text-[#6b7280]">Cek hasil belum diisi.</span>;
       return (
         <span>
-          Bandingkan {V(f.nilai_a ?? "")} dan {V(f.nilai_b ?? "")}
+          Harus sama: {a ? V(f.nilai_a) : <span className="text-slate-400 dark:text-[#6b7280]">(belum diisi)</span>} dengan{" "}
+          {b ? V(f.nilai_b) : <span className="text-slate-400 dark:text-[#6b7280]">(belum diisi)</span>}
         </span>
       );
+    }
+    case "keyword": {
+      const kw = (f.keyword ?? "").trim();
+      if (!kw) return <span className="text-slate-400 dark:text-[#6b7280]">Keyword belum diisi.</span>;
+      const args = (f.args_csv ?? "").trim();
+      const assign = (f.assign ?? "").trim();
+      return (
+        <span>
+          Panggil <span className="font-medium">{kw}</span>
+          {args ? ` (${args})` : ""}
+          {assign ? ` → ${assign}` : ""}
+        </span>
+      );
+    }
     default:
       return null;
   }

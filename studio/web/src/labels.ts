@@ -4,6 +4,7 @@ export type LabelMap = Record<string, string>;
 
 const VAR_RE = /^\$\{([A-Za-z0-9_]+)\}$/;
 const CHIP_RE = /^@chip:(\d+)$/;
+const CFG_RE = /^@cfg:([A-Za-z0-9_]+)$/;
 
 /** Nama manusia untuk kunci env bila config tak memberi label. */
 export function humanisasiKunci(key: string): string {
@@ -14,9 +15,10 @@ export function humanisasiKunci(key: string): string {
     .join(" ");
 }
 
-/** Label untuk nilai variabel config. */
+/** Label untuk nilai variabel config. Variable Environment tampil apa adanya
+ * (mis. `email_uji`); kunci lama yang punya label manusia tetap ramah. */
 export function labelVariabel(key: string, labels: LabelMap): string {
-  return labels[key] || humanisasiKunci(key);
+  return labels[key] || key;
 }
 
 /** Label untuk hasil langkah (chip). */
@@ -32,6 +34,8 @@ export function tampilNilai(
   items: KartuItem[],
 ): { teks: string; chip: boolean } {
   const v = (value ?? "").trim();
+  const mcfg = v.match(CFG_RE);
+  if (mcfg) return { teks: mcfg[1], chip: true };
   const mv = v.match(VAR_RE);
   if (mv) return { teks: labelVariabel(mv[1], labels), chip: true };
   const mc = v.match(CHIP_RE);

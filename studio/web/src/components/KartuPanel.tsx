@@ -1,28 +1,52 @@
 import type { KartuItem, TemplateField } from "../kartu";
 import { labelKartu } from "./KartuCard";
-import { labelVariabel, tampilNilai, type LabelMap } from "../labels";
+import { tampilNilai, type LabelMap } from "../labels";
 
 export interface Chip {
   nilai: string;
   tampil: string;
+  jenis: "step" | "env";
 }
 
-export function chipTampil(nilai: string, items: KartuItem[], labels: LabelMap = {}): string | null {
-  const t = tampilNilai(nilai, labels, items);
-  return t.chip ? t.teks : null;
+/** Variabel Environment yang boleh dipakai di langkah tes. */
+export interface EnvVar {
+  name: string;
+  type: "default" | "secret";
 }
 
-export function chipsTersedia(items: KartuItem[], posSaya: number, cfgVars: string[], labels: LabelMap = {}): Chip[] {
+/** Hasil langkah sebelumnya (bukan rahasia). */
+function chipLangkah(items: KartuItem[], posSaya: number): Chip[] {
   const chips: Chip[] = [];
   for (const it of items) {
     if (it.kind === "card" && it.produce_label && (it.no ?? 0) < posSaya) {
-      chips.push({ nilai: `@chip:${it.no}`, tampil: `${it.produce_label} (langkah ${it.no})` });
+      chips.push({ nilai: `@chip:${it.no}`, tampil: `${it.produce_label} (langkah ${it.no})`, jenis: "step" });
     }
   }
-  for (const key of cfgVars) {
-    chips.push({ nilai: `@cfg:${key}`, tampil: labelVariabel(key, labels) });
+  return chips;
+}
+
+/**
+ * Daftar "Sisipkan variable" untuk kolom biasa (URL, Path, Params, Body, SQL,
+ * Locator, Assert): hasil langkah + variable Environment NON-secret.
+ * Variable berjenis Secret TIDAK pernah muncul di sini (item 1.7 #2).
+ * Kolom bertanda sumber "env" (mis. Alamat dasar) hanya menawarkan variable
+ * Environment agar tidak terisi hasil langkah.
+ */
+export function chipsTersedia(items: KartuItem[], posSaya: number, envVars: EnvVar[], envOnly = false): Chip[] {
+  const chips: Chip[] = [];
+  if (!envOnly) chips.push(...chipLangkah(items, posSaya));
+  for (const v of envVars) {
+    if (v.type === "secret") continue;
+    chips.push({ nilai: `@cfg:${v.name}`, tampil: v.name, jenis: "env" });
   }
   return chips;
+}
+
+/** Variabel untuk kolom password/token: hanya variable Environment bertipe Secret. */
+export function chipsSecret(envVars: EnvVar[]): Chip[] {
+  return envVars
+    .filter((v) => v.type === "secret")
+    .map((v) => ({ nilai: `@cfg:${v.name}`, tampil: v.name, jenis: "env" as const }));
 }
 
 function Judul({ children }: { children: React.ReactNode }) {
@@ -36,8 +60,7 @@ function Judul({ children }: { children: React.ReactNode }) {
 export default function KartuPanel({
   item,
   items,
-  cfgVars,
-  envKeys,
+  envVars,
   labels,
   onChange,
   onNaikkan,
@@ -48,8 +71,7 @@ export default function KartuPanel({
 }: {
   item: KartuItem | null;
   items: KartuItem[];
-  cfgVars: string[];
-  envKeys: string[];
+  envVars: EnvVar[];
   labels: LabelMap;
   onChange: (next: KartuItem) => void;
   onNaikkan: () => void;
@@ -152,8 +174,13 @@ export default function KartuPanel({
 
   const renderField = (m: TemplateField) => {
     const value = item.fields?.[m.key] ?? "";
-    const chip = chipTampil(value, items, labels);
+    const chip = tampilNilai(value, labels, items).chip ? tampilNilai(value, labels, items).teks : null;
     if (m.type === "secret-env") {
+      // Kolom password/token: HANYA variable Environment bertipe Secret.
+      const opsi = chipsSecret(envVars);
+      const opsiNama = opsi.map((o) => o.tampil);
+      const nilaiTampil = value.startsWith("@cfg:") ? value.slice(5) : value;
+      const sudahAda = !nilaiTampil || opsiNama.includes(nilaiTampil);
       return (
         <div key={m.key} className="space-y-1">
           <span className="text-[13px] font-medium text-slate-700 dark:text-[#c9d0da]">{m.label}</span>
@@ -161,21 +188,27 @@ export default function KartuPanel({
           <p className="text-[12px] text-slate-400 dark:text-[#6b7280]">{m.keterangan}</p>
           <select
             className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] dark:border-[#2a2f3a] dark:bg-[#0f1115] dark:text-[#c9d0da]"
-            value={value}
-            onChange={(e) => setField(m.key, e.target.value)}
+            value={nilaiTampil}
+            onChange={(e) => setField(m.key, e.target.value ? `@cfg:${e.target.value}` : "")}
           >
-            <option value="">- pilih dari pengaturan project -</option>
-            {envKeys.map((k) => (
-              <option key={k} value={k}>
-                {labelVariabel(k, labels)}
+            <option value="">- pilih variable Secret dari Environment -</option>
+            {opsi.map((o) => (
+              <option key={o.nilai} value={o.tampil}>
+                {o.tampil}
               </option>
             ))}
+            {!sudahAda && <option value={nilaiTampil}>{nilaiTampil}</option>}
           </select>
+          {opsi.length === 0 && (
+            <p className="text-[12px] text-amber-600 dark:text-amber-300">Belum ada variable Secret. Tambahkan di layar Environment.</p>
+          )}
         </div>
       );
     }
     if (m.type === "chips") {
-      const chips = chipsTersedia(items, nomor, cfgVars.length ? cfgVars : envKeys, labels);
+      // Kolom biasa (URL/Path/Params/Body/SQL/Locator/Assert): hasil langkah +
+      // variable Environment NON-secret. Sumber "env" = variable Environment saja.
+      const chips = chipsTersedia(items, nomor, envVars, m.sumber === "env");
       return (
         <div key={m.key} className="space-y-1">
           <span className="text-[13px] font-medium text-slate-700 dark:text-[#c9d0da]">{m.label}</span>

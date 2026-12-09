@@ -18,10 +18,10 @@ import re
 # --- katalog templat -------------------------------------------------------
 
 FIELDS_LOGIN = [
-    {"key": "url", "label": "Alamat server", "contoh": "http://127.0.0.1:8765", "keterangan": "Alamat API tanpa endpoint. Boleh pilih dari pengaturan project.", "wajib": True, "type": "chips"},
+    {"key": "url", "label": "Alamat server", "contoh": "alamat_server", "keterangan": "Alamat API tanpa endpoint. Pilih dari Environment atau tulis langsung.", "wajib": True, "type": "chips", "sumber": "env"},
     {"key": "endpoint", "label": "Endpoint login", "contoh": "/auth/login", "keterangan": "Bagian setelah alamat server", "wajib": True, "type": "text"},
-    {"key": "email", "label": "Email", "contoh": "demo@oneflow.local", "keterangan": "Akun uji. Boleh pilih dari pengaturan project.", "wajib": True, "type": "chips"},
-    {"key": "password_env", "label": "Password", "contoh": "EXAMPLES_DEMO_PASSWORD", "keterangan": "Pilih password dari pengaturan project. Tidak ditampilkan dan tidak masuk log.", "wajib": True, "type": "secret-env"},
+    {"key": "email", "label": "Email", "contoh": "email_uji", "keterangan": "Akun uji. Pilih dari Environment atau tulis langsung.", "wajib": True, "type": "chips", "sumber": "env"},
+    {"key": "password_env", "label": "Password", "contoh": "password_uji", "keterangan": "Pilih password dari Environment (variable Secret). Tidak ditampilkan dan tidak masuk log.", "wajib": True, "type": "secret-env"},
 ]
 
 TEMPLATES: dict[str, dict] = {
@@ -36,7 +36,7 @@ TEMPLATES: dict[str, dict] = {
         "label": "Kirim data",
         "kategori": "API",
         "fields": [
-            {"key": "url", "label": "Alamat server", "contoh": "", "keterangan": "Alamat server (dari Environment atau tulis langsung).", "wajib": False, "type": "chips"},
+            {"key": "url", "label": "Alamat server", "contoh": "alamat_server", "keterangan": "Alamat server (dari Environment atau tulis langsung).", "wajib": False, "type": "chips", "sumber": "env"},
             {"key": "method", "label": "Jenis kirim", "contoh": "", "keterangan": "Apa yang dilakukan ke data.", "wajib": True, "type": "pilihan", "pilihan": ["POST", "PATCH", "DELETE"]},
             {"key": "endpoint", "label": "Endpoint", "contoh": "/orders", "keterangan": "Tujuan data dikirim.", "wajib": True, "type": "text"},
             {"key": "data_kv", "label": "Data yang dikirim", "contoh": "nama=Buku, jumlah=1", "keterangan": "Pisahkan dengan koma, mis. nama=Buku, jumlah=1. Wajib untuk Buat (POST) dan Ubah (PATCH).", "wajib": False, "type": "text"},
@@ -61,7 +61,7 @@ TEMPLATES: dict[str, dict] = {
         "label": "Buka halaman web",
         "kategori": "Web",
         "fields": [
-            {"key": "base", "label": "Alamat dasar", "contoh": "", "keterangan": "Alamat web/aplikasi (dari Environment atau tulis langsung).", "wajib": True, "type": "chips"},
+            {"key": "base", "label": "Alamat dasar", "contoh": "alamat_web", "keterangan": "Alamat web/aplikasi (dari Environment atau tulis langsung).", "wajib": True, "type": "chips", "sumber": "env"},
             {"key": "path", "label": "Path halaman", "contoh": "/halo", "keterangan": "Boleh menyisipkan variable, mis. /orders/{{order_id}}.", "wajib": True, "type": "chips"},
             {"key": "browser", "label": "Peramban", "contoh": "chromium", "keterangan": "Chromium/Firefox/WebKit", "wajib": False, "type": "text"},
         ],
@@ -245,6 +245,22 @@ def line_count(template_id: str) -> int:
     raise ValueError(template_id)
 
 
+def field_def(template_id: str, key: str) -> dict | None:
+    for f in (TEMPLATES.get(template_id) or {}).get("fields", []):
+        if f.get("key") == key:
+            return f
+    return None
+
+
+def env_only_keys(template_id: str) -> set[str]:
+    """Field yang hanya boleh diisi variable Environment (bukan hasil langkah)."""
+    return {
+        f["key"]
+        for f in (TEMPLATES.get(template_id) or {}).get("fields", [])
+        if f.get("sumber") == "env"
+    }
+
+
 def infer_template(first_content_line: str) -> str | None:
     cells = [c.strip() for c in re.split(r"\s{2,}", first_content_line.strip()) if c.strip()]
     core = cells[1:] if (cells and cells[0].startswith("${") and cells[0].endswith("=")) else cells
@@ -308,14 +324,14 @@ def parse_fields(template_id: str, lines: list[str], varmap: dict[int, str]) -> 
         c2 = cells(lines[1]) if len(lines) > 1 else []
         browser = c1[1] if len(c1) > 1 else "chromium"
         full = chipify(c2[1]) if len(c2) > 1 else ""
-        base = "@cfg:EXAMPLES_API_URL"
+        # Item 1.7: JANGAN mengarang alamat dasar. Ambil hanya bila URL
+        # benar-benar diawali referensi variabel (mis. ${alamat_server}/halo).
+        base = ""
         path = full
-        if full.startswith("${"):
-            # pisahkan alamat dasar (variabel config pertama) dari path
-            end = full.find("}")
-            base = full[: end + 1]
-            path = full[end + 1 :]
-            base = chipify(base)
+        m = re.match(r"^(\$\{[A-Za-z0-9_]+\})", full)
+        if m:
+            base = chipify(m.group(1))
+            path = full[len(m.group(1)) :]
         return {"base": base, "path": path, "browser": browser}
     if template_id == "cek-hasil":
         c = cells(lines[0])

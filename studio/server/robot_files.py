@@ -583,6 +583,13 @@ def build_items(rel_id: str, test_name: str) -> dict:
                 g["fields"] = kartu.parse_fields(g["template"], g["lines"], var_to_pos)
             else:
                 g["fields"] = {}
+            # Item 1.7: kolom khusus Environment (alamat/email) TIDAK boleh berisi
+            # hasil langkah (chip) - nilai seperti itu dibuang agar kolom kosong
+            # sampai pengguna memilih sendiri.
+            for key in kartu.env_only_keys(g["template"]):
+                val = g["fields"].get(key)
+                if isinstance(val, str) and re.fullmatch(r"@chip:\d+", val.strip()):
+                    g["fields"][key] = ""
             if meta:
                 g["label"] = meta["label"]
                 g["kategori"] = meta["kategori"]

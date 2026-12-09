@@ -2,6 +2,7 @@
 *.local
 *.local.*
 env/**/*.local
+env/**/.env*.local
 .env
 .env.*
 !.env.example
@@ -30,6 +31,10 @@ examples/apk/
 
 # ===== Project eksternal (milik user, bukan bagian OneFlow) =====
 tools/robotstudio-review/robotstudio/
+
+# ===== Folder Telematics (bagian project user) =====
+tests/telematics/
+Telematics/
 
 # ===== Lain-lain =====
 .rag/

@@ -88,8 +88,6 @@ export default function App() {
   const [envData, setEnvData] = useState<EnvData | null>(null);
   const [siap, setSiap] = useState(false);
   const [templates, setTemplates] = useState<Record<string, KartuTemplate>>({});
-  const [cfgVars, setCfgVars] = useState<string[]>([]);
-  const [envKeys, setEnvKeys] = useState<string[]>([]);
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
   const [labels, setLabels] = useState<LabelMap>({});
 
@@ -125,13 +123,11 @@ export default function App() {
     api
       .ambilSesi()
       .then(() =>
-        Promise.all([api.templates(), api.daftarFile(), api.kunciEnv("examples"), api.labels("examples"), api.environments("examples")]),
+        Promise.all([api.templates(), api.daftarFile(), api.labels("examples"), api.environments("examples")]),
       )
-      .then(([t, fl, keys, lb, envs]) => {
+      .then(([t, fl, lb, envs]) => {
         setTemplates(t.templates);
         setFiles(fl);
-        setEnvKeys(keys);
-        setCfgVars(keys);
         setLabels(lb);
         setEnvData(envs);
         setSiap(true);
@@ -340,6 +336,12 @@ export default function App() {
   const selectedItem = selected !== null ? items[selected] ?? null : null;
   const kodeTeks = fileId ? drafts.current[fileId] ?? text : text;
 
+  // Variable Environment aktif (dipakai panel "Sisipkan variable").
+  const activeEnv = envData?.environments.find((e) => e.name === envData.active) ?? envData?.environments[0];
+  const envVars = (activeEnv?.variables ?? [])
+    .filter((v) => v.name)
+    .map((v) => ({ name: v.name, type: v.type }));
+
   const tombolHeader =
     "rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12.5px] whitespace-nowrap hover:border-slate-400 disabled:opacity-40 dark:border-[#2a2f3a] dark:bg-[#171a21] dark:text-[#c9d0da]";
 
@@ -354,6 +356,11 @@ export default function App() {
         <span className="shrink-0 text-[15px] font-bold tracking-tight text-slate-900 dark:text-[#e6e9ef]">
           OneFlow <span className="text-slate-400 dark:text-[#6b7280]">Studio</span>
         </span>
+        {layar === "env" && (
+          <button className={tombolHeader} onClick={() => setLayar(fileId ? "builder" : "awal")} title="Kembali">
+            {fileId ? "← Back to test" : "← Home"}
+          </button>
+        )}
         {layar === "builder" && (
           <span className="min-w-0 flex-1 truncate text-[12px] text-slate-400 dark:text-[#6b7280]">
             {testName} · <span className="font-mono">{fileId}</span>
@@ -405,11 +412,7 @@ export default function App() {
         <EnvironmentScreen
           project="examples"
           data={envData}
-          onBack={() => setLayar(fileId ? "builder" : "awal")}
-          onSaved={(d) => {
-            setEnvData(d);
-            void api.kunciEnv("examples").then(setEnvKeys);
-          }}
+          onSaved={(d) => setEnvData(d)}
         />
       ) : layar === "awal" ? (
         <StartScreen files={files} onPilih={buatDanBuka} onBuka={bukaFile} />
@@ -540,8 +543,7 @@ export default function App() {
               <KartuPanel
                 item={selectedItem}
                 items={items}
-                cfgVars={cfgVars}
-                envKeys={envKeys}
+                envVars={envVars}
               labels={labels}
                 onChange={(next) => selected !== null && ubahItem(selected, next)}
                 onNaikkan={() => selected !== null && fileId && selected > 0 && void jalankan((force) => api.pindahItem(fileId, testName, selected, selected - 1, sha, force), "Naikkan")}
@@ -572,8 +574,7 @@ export default function App() {
             <KartuPanel
               item={selectedItem}
               items={items}
-              cfgVars={cfgVars}
-              envKeys={envKeys}
+              envVars={envVars}
               labels={labels}
               onChange={(next) => selected !== null && ubahItem(selected, next)}
               onNaikkan={() => selected !== null && fileId && selected > 0 && void jalankan((force) => api.pindahItem(fileId, testName, selected, selected - 1, sha, force), "Naikkan")}

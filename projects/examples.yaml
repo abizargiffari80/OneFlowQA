@@ -26,7 +26,7 @@ environments:
     host: ''
     port: ''
     user: ''
-    password_secret: password_uji
+    password_secret: ''
 - name: UAT
   warning: true
   variables:
@@ -45,7 +45,7 @@ environments:
     host: db.uat.contoh
     port: '5432'
     user: qa
-    password_secret: password_uji
+    password_secret: ''
 labels:
   EXAMPLES_API_URL: Alamat server
   EXAMPLES_ENDPOINT_LOGIN: Endpoint login
